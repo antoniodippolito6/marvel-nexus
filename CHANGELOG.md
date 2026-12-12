@@ -1,0 +1,65 @@
+# Marvel Nexus — storico delle versioni
+
+Numerazione MAJOR.MINOR.PATCH:
+- **MAJOR**: cambi radicali (nuovo design, nuova struttura dei dati)
+- **MINOR**: nuove funzioni o nuovi contenuti
+- **PATCH**: correzioni e ritocchi
+
+La versione si cambia solo in `public/version.js`: il service worker la usa come nome della cache,
+quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
+(Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
+
+## 2.4.1 — 12/12/2026
+- Il proprietario è riconosciuto dal codice utente Firebase invece che dall'email: nessuna email personale nei file del progetto (pronto per un repository pubblico).
+
+## 2.4.0 — 12/12/2026
+- Nuovo file `public/js/aggiunte.js`: le novità al catalogo (film, serie, personaggi, collegamenti, eventi) si scrivono lì e l'app le applica da sola, una volta sola e senza toccare le modifiche fatte a mano.
+- `AGENTS.md` (+ `CLAUDE.md`): istruzioni complete per far lavorare al progetto un'altra IA o un'altra chat.
+- `tools/verifica-dati.mjs`: controllo automatico dei dati ed elenchi di opere, personaggi ed eventi.
+
+## 2.3.0 — 12/12/2026
+- **Condivisione con gli amici**: chi è nella lista "Amici con accesso" (⚙ Dati) entra con il proprio account Google, vede il catalogo in sola lettura e segna i propri visti, che restano solo suoi.
+- I visti e la chiave TMDB passano dal catalogo a un documento personale per ogni account (spostamento automatico al primo avvio, senza perdere nulla).
+- Corretto: eliminando un'opera si perdevano tutti gli eventi.
+
+## 2.2.0 — 12/12/2026
+- Nuova sezione **Eventi**: 29 eventi chiave (Schiocco, Blip, Battaglia di New York, Incursioni…) con opere, personaggi e conseguenze; eventi anche nelle pagine di opere e personaggi; editor per crearne di nuovi.
+- **Ordine della storia**: interruttore in Opere tra ordine di uscita e ordine in cui le vicende accadono, con l'anno indicativo; "Prossimo da vedere" segue l'ordine scelto. Anno e posizione modificabili dall'editor dell'opera.
+- **Modalità anti-spoiler** (⚙ Dati): trame, stati, storie ed eventi delle opere non viste restano nascosti finché non li tocchi.
+- **Locandine e foto automatiche** da TMDB (serve una chiave gratuita): riempie solo le immagini mancanti; quelle scelte o cancellate a mano non vengono mai sostituite. Ricerca anche dal singolo editor.
+- **Mappa del personaggio**: dalla carta d'identità, la mappa con solo le opere di quel personaggio.
+
+## 2.1.2 — 12/12/2026
+- Numero di versione unico in `version.js`, visibile in ⚙ Dati.
+- Aggiornamento automatico: l'app controlla se c'è una nuova versione all'apertura e quando torna in primo piano, e si ricarica da sola (senza perdere una modifica in corso).
+- Pulsante "Forza aggiornamento" in ⚙ Dati.
+- I file dell'app vengono sempre ricontrollati sul server (niente copie vecchie dalla memoria del telefono).
+
+## 2.1.1 — 12/12/2026
+- Nuovo logo (ragnatela con nodi rossi e centro bianco), uguale per favicon, icona dell'app e barra del sito.
+- Icone dedicate per iPhone e Android.
+
+## 2.1.0 — 12/12/2026
+- Fase 6: Avengers: Doomsday, VisionQuest, The Punisher: One Last Kill; Daredevil: Born Again stagione 2.
+- Nuovi personaggi: Doctor Doom, Joaquín Torres.
+- Schede complete per tutti i 326 personaggi.
+- Nomi dei gruppi semplificati (X-Men, Spider-Verse, Defenders, S.H.I.E.L.D. & Inumani).
+
+## 2.0.0 — 12/12/2026
+- Nuovo design minimal: sezioni Opere, Personaggi, Mappa e Cerca.
+- Spunte "visto" e progressi; carta d'identità del personaggio con poteri, storia, relazioni, varianti e apparizioni.
+- Schede estese per 80 personaggi principali.
+
+## 1.3.0 — 12/12/2026
+- Revisione di personaggi e collegamenti: doppioni uniti, apparizioni corrette, personaggi mancanti aggiunti.
+
+## 1.2.0 — 12/12/2026
+- Divisione dei titoli MCU nelle 6 fasi e nelle due saghe.
+
+## 1.1.0 — 12/12/2026
+- Login con Google e regole di sicurezza su Firestore.
+- Backup su file, backup automatici locali, integrazione non distruttiva del catalogo.
+- Codice diviso in più file.
+
+## 1.0.0
+- Versione originale (mappa a grafo in un solo file; nel codice era indicata come cache "v14").

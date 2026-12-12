@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0B0F" />
+  <title>Marvel Nexus</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- Versione fissata: un aggiornamento automatico della libreria non può rompere l'app -->
+  <script src="https://unpkg.com/vis-network@10.1.7/standalone/umd/vis-network.min.js" defer></script>
+  <script src="version.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#/opere" class="brand" aria-label="Marvel Nexus, home">
+        <img class="brand-mark" src="favicon.svg" alt="" width="28" height="28" />
+        <span class="brand-name">Marvel Nexus</span>
+        <span id="syncDot" class="sync-dot" title="Connessione"></span>
+      </a>
+      <nav class="topnav" aria-label="Sezioni">
+        <a data-tab="opere" href="#/opere">Opere</a>
+        <a data-tab="personaggi" href="#/personaggi">Personaggi</a>
+        <a data-tab="eventi" href="#/eventi">Eventi</a>
+        <a data-tab="mappa" href="#/mappa">Mappa</a>
+      </nav>
+      <form id="topSearch" class="topsearch" role="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="topSearchInput" placeholder="Cerca opere e personaggi" aria-label="Cerca opere e personaggi" autocomplete="off" />
+      </form>
+      <a href="#/cerca" data-tab="cerca" class="icon-btn only-mobile" aria-label="Cerca">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </a>
+      <button class="icon-btn" data-action="open-data" aria-label="Dati, backup e account">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <section id="mapView" class="map-view" hidden aria-label="Mappa dei collegamenti">
+    <div class="map-toolbar">
+      <select id="mapFilter" aria-label="Filtra per fase o universo"></select>
+      <input type="search" id="mapSearch" placeholder="Cerca titolo o personaggio" aria-label="Cerca nella mappa" autocomplete="off" />
+      <span id="mapChar" class="map-char" hidden>Opere di <b id="mapCharName"></b> <a href="#/mappa" aria-label="Mostra la mappa completa">✕</a></span>
+      <span id="mapCount" class="muted small"></span>
+      <span class="map-actions">
+        <button class="btn btn-ghost" data-action="map-relayout">Riordina</button>
+        <button class="btn btn-outline" data-action="new-edge">+ Collegamento</button>
+      </span>
+    </div>
+    <div id="network"></div>
+    <div id="legend" class="legend"></div>
+  </section>
+
+  <nav class="tabbar" aria-label="Sezioni">
+    <a data-tab="opere" href="#/opere">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h4M17 12h4"/></svg>
+      <span>Opere</span>
+    </a>
+    <a data-tab="personaggi" href="#/personaggi">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      <span>Personaggi</span>
+    </a>
+    <a data-tab="eventi" href="#/eventi">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+      <span>Eventi</span>
+    </a>
+    <a data-tab="mappa" href="#/mappa">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8"/></svg>
+      <span>Mappa</span>
+    </a>
+  </nav>
+
+  <div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
+  <aside id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></aside>
+
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <img src="icon.svg" alt="" class="auth-logo" />
+      <h1>Marvel Nexus</h1>
+      <p id="authMessage">Caricamento…</p>
+      <button id="loginBtn" class="btn btn-primary btn-block" data-action="login" hidden>Accedi con Google</button>
+      <button id="authLogoutBtn" class="btn btn-outline btn-block" data-action="logout" hidden>Cambia account</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden />
+</body>
+</html>

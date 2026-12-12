@@ -1,0 +1,10 @@
+{
+  "name": "marvel-nexus",
+  "private": true,
+  "type": "module",
+  "description": "Marvel Nexus: sito e app (PWA) personale su film, serie, personaggi ed eventi Marvel. Vedi AGENTS.md.",
+  "scripts": {
+    "verifica": "node tools/verifica-dati.mjs",
+    "deploy": "npx firebase-tools deploy"
+  }
+}
