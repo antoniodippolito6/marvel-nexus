@@ -264,11 +264,11 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent);
   .map-actions { margin-left: 0; }
   .work-card { flex-basis: 132px; height: 186px; }
   .hero-poster { width: 132px; }
-  .char-layout { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  .char-layout { flex-direction: column; flex-wrap: nowrap; gap: 0; align-items: stretch; }
   .char-aside, .char-main { display: contents; }
   .char-hero-photo { order: 1; aspect-ratio: 16 / 9; }
   .char-hero-mono span { font-size: 56px; }
-  .char-head { order: 2; }
+  .char-head { order: 2; min-width: 0; width: 100%; }
   .facts { order: 3; margin-top: 20px; width: 100%; }
   .char-body { order: 4; width: 100%; }
   .char-grid { grid-template-columns: 1fr; }

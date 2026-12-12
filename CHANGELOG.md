@@ -9,6 +9,10 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.4.2 — 12/12/2026
+- Corretto: sul telefono la scheda del personaggio usciva dal bordo destro dello schermo.
+- README in inglese con screenshot per la pagina GitHub del progetto.
+
 ## 2.4.1 — 12/12/2026
 - Il proprietario è riconosciuto dal codice utente Firebase invece che dall'email: nessuna email personale nei file del progetto (pronto per un repository pubblico).
 
