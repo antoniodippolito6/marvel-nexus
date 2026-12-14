@@ -35,7 +35,10 @@
       </nav>
       <form id="topSearch" class="topsearch" role="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="topSearchInput" placeholder="Cerca opere e personaggi" aria-label="Cerca opere e personaggi" autocomplete="off" />
+        <input type="search" id="topSearchInput" placeholder="Cerca opere, personaggi, eventi" aria-label="Cerca opere, personaggi ed eventi" autocomplete="off"
+          role="combobox" aria-expanded="false" aria-controls="topResults" aria-autocomplete="list" />
+        <button type="button" class="search-clear" data-clear="topSearchInput" aria-label="Cancella la ricerca" hidden>✕</button>
+        <div id="topResults" class="top-results" role="listbox" hidden></div>
       </form>
       <a href="#/cerca" data-tab="cerca" class="icon-btn only-mobile" aria-label="Cerca">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>

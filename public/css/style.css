@@ -403,3 +403,25 @@ body.readonly [data-action="tmdb-char"] { display: none !important; }
 .char-sub-links a { color: inherit; text-decoration: none; border-bottom: 1px solid color-mix(in srgb, currentColor 40%, transparent); }
 .char-sub-links a:hover { border-bottom-color: currentColor; }
 body.readonly [data-action="edit-mantle"] { display: none !important; }
+
+/* Ricerca: pulsante per cancellare e suggerimenti nella barra in alto */
+.search-clear { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--surface-3); color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; }
+.search-clear:hover { color: var(--text); background: var(--line-2); }
+.search-clear[hidden] { display: none; }
+.topsearch { position: relative; }
+.topsearch .search-clear { width: 22px; height: 22px; font-size: 11px; }
+.top-results { position: absolute; top: calc(100% + 6px); right: 0; width: min(420px, 90vw); max-height: min(70vh, 560px); overflow-y: auto;
+  z-index: 40; padding: 6px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-2);
+  box-shadow: 0 16px 48px rgba(0,0,0,.5); }
+.top-results[hidden] { display: none; }
+.top-result { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
+.top-result:hover, .top-result.is-active { background: var(--surface-3); }
+.top-result-kind { flex: 0 0 74px; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.top-result-text { display: flex; flex-direction: column; min-width: 0; }
+.top-result-text b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-result-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-all { display: block; margin-top: 4px; padding: 10px; border-radius: 10px; text-align: center; font-size: 13px; color: #F87171; text-decoration: none; border-top: 1px solid var(--line); }
+.top-all:hover { background: var(--surface-3); }
+.top-empty { margin: 0; padding: 12px; color: var(--muted); font-size: 13px; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }

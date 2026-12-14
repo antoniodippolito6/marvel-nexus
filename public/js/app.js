@@ -45,6 +45,7 @@ const ui = {
   mapSearch: "",
   mapChar: null,
   photoPick: {},
+  topIdx: -1,
   eventQuery: "",
   revealed: new Set()      // spoiler mostrati in questa sessione
 };
@@ -218,6 +219,31 @@ function variantLabel(c, group) {
   return { universe: c.universe || "Universo ignoto", second };
 }
 
+/* ---- Ricerca: tutte le parole, in qualsiasi ordine, senza accenti; prima i nomi che iniziano così ---- */
+const tokensOf = (raw) => normalize(String(raw || "").trim()).split(/\s+/).filter(Boolean);
+const matchesAll = (hay, tokens) => tokens.every((t) => hay.includes(t));
+function rankOf(primary, secondary, q, tokens) {
+  const p = normalize(primary);
+  if (matchesAll(p, tokens)) return p.startsWith(q) ? 30 : (new RegExp(`(^|[\\s/(.'-])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(p) ? 20 : 10);
+  return matchesAll(`${p} ${normalize(secondary)}`, tokens) ? 1 : -1;
+}
+function searchAll(raw) {
+  const tokens = tokensOf(raw);
+  if (!tokens.length) return null;
+  const q = tokens.join(" ");
+  const pick = (list, fn, nameOf) => list.map((x) => ({ x, r: fn(x) })).filter((o) => o.r >= 0)
+    .sort((a, b) => (b.r - a.r) || compareIt(nameOf(a.x), nameOf(b.x))).map((o) => o.x);
+  return {
+    mantles: pick([...mantles().bySlug.values()], (m) => rankOf(m.name, wearersOf(m).map((c) => c.name).join(" "), q, tokens), (m) => m.name),
+    characters: pick(state.characters, (c) => rankOf(c.name, [c.alias, c.realName, c.actor, c.universe].join(" "), q, tokens), (c) => c.name),
+    works: pick(state.nodes, (w) => {
+      const r = rankOf(w.label, [w.type, w.storyYear, branchLabel(w.branch)].join(" "), q, tokens);
+      return r >= 0 ? r : (q.length >= 4 && matchesAll(normalize(w.notes), tokens) ? 0 : -1);
+    }, (w) => w.label),
+    events: pick(state.events, (e) => rankOf(e.name, [e.when, e.summary].join(" "), q, tokens), (e) => e.name)
+  };
+}
+
 /* ---- Identità da eroe o villain: Spider-Man, Iron Man… e chi le indossa ---- */
 let mantleMemo = { chars: null, data: { bySlug: new Map(), byChar: new Map() } };
 function mantles() {
@@ -307,6 +333,7 @@ function charCard(c, subtitle, { group = false } = {}) {
 }
 const chip = (label, active, action, value) =>
   `<button class="chip ${active ? "is-active" : ""}" data-action="${action}" data-value="${esc(value)}" aria-pressed="${active}">${label}</button>`;
+const clearBtn = (id, value) => `<button type="button" class="search-clear" data-clear="${id}" aria-label="Cancella" ${value ? "" : "hidden"}>✕</button>`;
 const empty = (t) => `<p class="empty">${esc(t)}</p>`;
 const pill = (t, color) => `<span class="pill" ${color ? `style="--tint:${color}"` : ""}>${esc(t)}</span>`;
 
@@ -545,11 +572,12 @@ const CHAR_GROUPS = [
 
 // Nell'elenco ogni personaggio compare una volta sola: le varianti sono dentro la sua scheda.
 function filteredCharacters() {
-  const q = normalize(ui.charQuery.trim());
+  const tokens = tokensOf(ui.charQuery);
+  const q = tokens.length;
   const shown = new Map();
   for (const c of state.characters) {
     if (ui.charGroup !== "all" && macroGroup(c.branch) !== ui.charGroup) continue;
-    if (q && ![c.name, c.alias, c.realName, c.universe, c.actor].some((v) => normalize(v).includes(q))) continue;
+    if (q && !matchesAll(normalize([c.name, c.alias, c.realName, c.universe, c.actor].join(" ")), tokens)) continue;
     const p = primaryOf(c);
     if (!shown.has(p.id)) shown.set(p.id, p);
   }
@@ -558,7 +586,7 @@ function filteredCharacters() {
   for (const m of mantles().bySlug.values()) {
     const ws = wearersOf(m);
     if (ui.charGroup !== "all" && !ws.some((c) => macroGroup(c.branch) === ui.charGroup)) continue;
-    if (q && !normalize(m.name).includes(q) && !ws.some((c) => [c.name, c.actor].some((v) => normalize(v).includes(q)))) continue;
+    if (q && !matchesAll(normalize([m.name, ...ws.map((c) => `${c.name} ${c.actor || ""}`)].join(" ")), tokens)) continue;
     entries.push({ name: m.name, html: () => mantleCard(m) });
   }
   return entries.sort((a, b) => compareIt(a.name, b.name));
@@ -578,7 +606,8 @@ function viewPersonaggi() {
       </div>
       <label class="search-field">
         ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)}
-        <input type="search" id="charSearch" placeholder="Nome, alias, interprete…" value="${esc(ui.charQuery)}" autocomplete="off" aria-label="Cerca personaggi">
+        <input type="search" id="charSearch" placeholder="Nome, identità, interprete…" value="${esc(ui.charQuery)}" autocomplete="off" aria-label="Cerca personaggi">
+        ${clearBtn("charSearch", ui.charQuery)}
       </label>
       <div class="chips scroll-x" role="group" aria-label="Gruppo">
         ${CHAR_GROUPS.map(([v, l]) => chip(esc(l), ui.charGroup === v, "char-group", v)).join("")}
@@ -753,14 +782,12 @@ function viewIdentita(id) {
         <aside class="char-aside">${heroGallery("m:" + id, photosOf(ex), tint, m.name)}</aside>
         <div class="char-main">
           <div class="char-head">
-            <div class="pills">${pill("Identità", tint)}${pill(`${ws.length} ${ws.length === 1 ? "persona" : "persone"}`)}${universes.slice(0, 3).map((u) => pill(u)).join("")}</div>
+            <div class="pills">${pill("Identità", tint)}${universes.slice(0, 3).map((u) => pill(u)).join("")}</div>
             <h1 class="char-name">${esc(m.name)}</h1>
-            <div class="char-sub">${ws.length === 1 ? `È ${esc(splitName(ws[0]).main)}` : `Chi l'ha indossata: ${esc([...new Set(ws.map((c) => splitName(c).main))].join(", "))}`}</div>
             ${ex.summary ? `<p class="lead">${esc(ex.summary)}</p>` : ""}
           </div>
           <div class="char-body">
             <section class="block">
-              <div class="block-head"><h2>Sotto la maschera</h2><span class="muted">${ws.length}</span></div>
               <div class="char-grid compact">${ws.map((c) => charCard(c, [c.universe, c.actor].filter(Boolean).join(" · "))).join("")}</div>
             </section>
             <section class="block">
@@ -814,35 +841,33 @@ function storyColor(phase) {
 }
 
 function viewCerca() {
-  const q = normalize(ui.searchQuery.trim());
+  const r = searchAll(ui.searchQuery);
   let results = "";
-  if (q) {
-    const works = sortWorks(state.nodes.filter((w) => normalize(w.label).includes(q) || normalize(w.notes).includes(q)), state.nodes).slice(0, 30);
-    const chars = state.characters.filter((c) => [c.name, c.alias, c.realName, c.actor].some((v) => normalize(v).includes(q)))
-      .sort((a, b) => compareIt(a.name, b.name)).slice(0, 60);
-    const ids = [...mantles().bySlug.values()].filter((m) => normalize(m.name).includes(q)).sort((a, b) => compareIt(a.name, b.name));
-    results = `
-      ${ids.length ? `<section class="block"><div class="block-head"><h2>Identità</h2><span class="muted">${ids.length}</span></div>
-        <div class="char-grid">${ids.map(mantleCard).join("")}</div></section>` : ""}
-      <section class="block"><div class="block-head"><h2>Opere</h2><span class="muted">${works.length}</span></div>
-        ${works.length ? `<div class="scroller">${works.map(workCard).join("")}</div>` : empty("Nessuna opera.")}</section>
-      <section class="block"><div class="block-head"><h2>Personaggi</h2><span class="muted">${chars.length}</span></div>
-        <div class="char-grid">${chars.map((c) => charCard(c)).join("") || empty("Nessun personaggio.")}</div></section>`;
+  if (r) {
+    const count = r.mantles.length + r.characters.length + r.works.length + r.events.length;
+    const section = (title, n, html) => n ? `<section class="block"><div class="block-head"><h2>${title}</h2><span class="muted">${n}</span></div>${html}</section>` : "";
+    results = count ? `
+      ${section("Opere", r.works.length, `<div class="scroller">${r.works.slice(0, 30).map(workCard).join("")}</div>`)}
+      ${section("Personaggi", r.characters.length, `<div class="char-grid">${r.characters.slice(0, 60).map((c) => charCard(c)).join("")}</div>`)}
+      ${section("Identità", r.mantles.length, `<div class="char-grid">${r.mantles.slice(0, 30).map(mantleCard).join("")}</div>`)}
+      ${section("Eventi", r.events.length, `<div class="event-grid">${r.events.slice(0, 20).map(eventCard).join("")}</div>`)}`
+      : `<p class="muted">Nessun risultato per «${esc(ui.searchQuery.trim())}».</p>`;
   }
   return `
     <div class="page">
       <h1>Cerca</h1>
       <label class="search-field big">
         ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 20)}
-        <input type="search" id="globalSearch" placeholder="Opere, personaggi, interpreti…" value="${esc(ui.searchQuery)}" autocomplete="off" aria-label="Cerca">
+        <input type="search" id="globalSearch" placeholder="Opere, personaggi, identità, eventi…" value="${esc(ui.searchQuery)}" autocomplete="off" aria-label="Cerca">
+        ${clearBtn("globalSearch", ui.searchQuery)}
       </label>
-      <div id="searchResults">${results || `<p class="muted">Scrivi almeno una lettera.</p>`}</div>
+      <div id="searchResults">${results || `<p class="muted">Scrivi un titolo, un personaggio, un interprete o un evento. Puoi scrivere più parole in qualsiasi ordine.</p>`}</div>
     </div>`;
 }
 
 function viewEventi() {
-  const q = normalize(ui.eventQuery.trim());
-  const list = eventsOf().filter((e) => !q || [e.name, e.summary, e.when].some((v) => normalize(v).includes(q)));
+  const tokens = tokensOf(ui.eventQuery);
+  const list = eventsOf().filter((e) => !tokens.length || matchesAll(normalize([e.name, e.summary, e.when].join(" ")), tokens));
   const block = (title, items) => items.length ? `
     <section class="block">
       <h2>${title}</h2>
@@ -858,10 +883,13 @@ function viewEventi() {
       <label class="search-field mt">
         ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)}
         <input type="search" id="eventSearch" placeholder="Cerca un evento…" value="${esc(ui.eventQuery)}" autocomplete="off" aria-label="Cerca eventi">
+        ${clearBtn("eventSearch", ui.eventQuery)}
       </label>
+      <div id="eventList">
       ${block("Universo MCU", list.filter((e) => (e.order ?? 0) < 300))}
       ${block("Altri universi", list.filter((e) => (e.order ?? 0) >= 300))}
       ${list.length ? "" : empty("Nessun evento trovato.")}
+      </div>
     </div>`;
 }
 
@@ -938,6 +966,15 @@ function parseRoute() {
 }
 
 let lastRouteKey = "";
+// Posizione di scorrimento delle pagine elenco, per ritrovarla quando si torna indietro.
+const scrollMemory = new Map();
+const LIST_ROUTES = new Set(["opere", "personaggi", "eventi", "cerca"]);
+function rememberScroll(key) {
+  if (!key || $("view").hidden) return;
+  const scrolls = {};
+  document.querySelectorAll("[data-scroll-key]").forEach((el) => { scrolls[el.dataset.scrollKey] = el.scrollLeft; });
+  scrollMemory.set(key, { y: window.scrollY, scrolls });
+}
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
   const key = `${route.name}/${route.id}/${route.extra}`;
@@ -951,6 +988,7 @@ function render({ keepScroll = false } = {}) {
   document.body.dataset.route = route.name;
 
   if (route.name === "mappa") {
+    if (!sameRoute) rememberScroll(lastRouteKey);
     $("view").hidden = true;
     $("mapView").hidden = false;
     if (!hasData) return;
@@ -968,6 +1006,7 @@ function render({ keepScroll = false } = {}) {
     lastRouteKey = key;
     return;
   }
+  if (!sameRoute) rememberScroll(lastRouteKey);
   $("mapView").hidden = true;
   $("view").hidden = false;
 
@@ -992,8 +1031,15 @@ function render({ keepScroll = false } = {}) {
       if (sel !== null) try { $(focusId).setSelectionRange(sel, sel); } catch {}
     }
   } else {
-    window.scrollTo(0, 0);
-    if (route.name === "cerca") $("globalSearch")?.focus();
+    const memo = LIST_ROUTES.has(route.name) ? scrollMemory.get(key) : null;
+    if (memo) {
+      document.querySelectorAll("[data-scroll-key]").forEach((el) => { if (memo.scrolls[el.dataset.scrollKey]) el.scrollLeft = memo.scrolls[el.dataset.scrollKey]; });
+      window.scrollTo(0, memo.y);
+      requestAnimationFrame(() => window.scrollTo(0, memo.y));
+    } else {
+      window.scrollTo(0, 0);
+      if (route.name === "cerca" && !ui.searchQuery) $("globalSearch")?.focus();
+    }
   }
   lastRouteKey = key;
 }
@@ -1624,7 +1670,12 @@ window.addEventListener("hashchange", () => sessionStorage.setItem("mn.nav", "1"
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.id === "charSearch") { ui.charQuery = t.value; $("charGrid").innerHTML = charGridHtml(); }
+  if (t.matches?.('input[type="search"]')) {
+    const btn = t.parentElement?.querySelector(`[data-clear="${t.id}"]`);
+    if (btn) btn.hidden = !t.value;
+  }
+  if (t.id === "topSearchInput") { ui.topIdx = -1; renderTopResults(); }
+  else if (t.id === "charSearch") { ui.charQuery = t.value; $("charGrid").innerHTML = charGridHtml(); scrollMemory.delete("personaggi//"); }
   else if (t.id === "globalSearch") { ui.searchQuery = t.value; debouncedSearch(); }
   else if (t.id === "cWorkFilter") {
     const q = normalize(t.value);
@@ -1643,10 +1694,77 @@ $("mapFilter").addEventListener("change", (e) => {
   ui.mapFilter = e.target.value;
   $("mapCount").textContent = `${updateGraph(state, { filter: ui.mapFilter, search: ui.mapSearch, charId: ui.mapChar }, true)} titoli`;
 });
+/* ---- Barra di ricerca in alto: suggerimenti mentre scrivi ---- */
+function topItems() {
+  const r = searchAll($("topSearchInput").value);
+  if (!r) return [];
+  const items = [
+    ...r.works.slice(0, 4).map((w) => ({ href: `#/opera/${w.id}`, label: titleOf(w), meta: `${w.type}${yearOf(w) !== 9999 ? " · " + yearOf(w) : ""}`, kind: "Opera" })),
+    ...r.mantles.slice(0, 3).map((m) => ({ href: `#/identita/${m.id}`, label: m.name, meta: [...new Set(wearersOf(m).map((c) => splitName(c).main))].slice(0, 3).join(", "), kind: "Identità" })),
+    ...r.characters.slice(0, 5).map((c) => ({ href: `#/personaggio/${c.id}`, label: splitName(c).main, meta: [splitName(c).sub, isVariant(c) ? c.universe : "", c.actor].filter(Boolean).join(" · "), kind: "Personaggio" })),
+    ...r.events.slice(0, 2).map((e) => ({ href: `#/evento/${e.id}`, label: e.name, meta: e.when || "", kind: "Evento" }))
+  ];
+  const total = r.works.length + r.mantles.length + r.characters.length + r.events.length;
+  return { items, total };
+}
+function renderTopResults() {
+  const box = $("topResults"), input = $("topSearchInput");
+  const { items = [], total = 0 } = topItems();
+  if (!input.value.trim()) { box.hidden = true; input.setAttribute("aria-expanded", "false"); return; }
+  box.innerHTML = (items.length ? items.map((it, i) => `
+      <a class="top-result ${i === ui.topIdx ? "is-active" : ""}" href="${esc(it.href)}" role="option" data-search-pick ${i === ui.topIdx ? 'aria-selected="true"' : ""}>
+        <span class="top-result-kind">${it.kind}</span>
+        <span class="top-result-text"><b>${esc(it.label)}</b>${it.meta ? `<span>${esc(it.meta)}</span>` : ""}</span>
+      </a>`).join("") : `<p class="top-empty">Nessun risultato</p>`)
+    + (total > items.length ? `<a class="top-all" href="#/cerca" data-search-all>Vedi tutti i ${total} risultati</a>` : "");
+  box.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+}
+function resetTopSearch() {
+  const input = $("topSearchInput");
+  input.value = ""; ui.topIdx = -1;
+  $("topResults").hidden = true; input.setAttribute("aria-expanded", "false");
+  document.querySelector('[data-clear="topSearchInput"]').hidden = true;
+}
 $("topSearch").addEventListener("submit", (e) => {
   e.preventDefault();
+  const { items = [] } = topItems();
+  const chosen = items[ui.topIdx] || (items.length === 1 ? items[0] : null);
+  if (chosen) { resetTopSearch(); $("topSearchInput").blur(); location.hash = chosen.href; return; }
   ui.searchQuery = $("topSearchInput").value;
-  if (parseRoute().name === "cerca") render({ keepScroll: true }); else location.hash = "#/cerca";
+  resetTopSearch();
+  if (parseRoute().name === "cerca") render(); else location.hash = "#/cerca";
+});
+$("topSearchInput").addEventListener("keydown", (e) => {
+  const { items = [] } = topItems();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!items.length) return;
+    e.preventDefault();
+    let i = ui.topIdx + (e.key === "ArrowDown" ? 1 : -1);
+    if (i >= items.length) i = -1;
+    if (i < -1) i = items.length - 1;
+    ui.topIdx = i;
+    renderTopResults();
+  } else if (e.key === "Escape") { resetTopSearch(); }
+});
+$("topSearchInput").addEventListener("focus", () => { if ($("topSearchInput").value.trim()) renderTopResults(); });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#topSearch")) { $("topResults").hidden = true; $("topSearchInput").setAttribute("aria-expanded", "false"); } });
+document.addEventListener("click", (e) => {
+  // Svuota le barre di ricerca quando si apre un risultato.
+  const clear = e.target.closest("[data-clear]");
+  if (clear) {
+    const input = $(clear.dataset.clear);
+    if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); }
+    if (clear.dataset.clear === "topSearchInput") resetTopSearch();
+    return;
+  }
+  if (e.target.closest("[data-search-all]")) { ui.searchQuery = $("topSearchInput").value; resetTopSearch(); return; }
+  if (e.target.closest("[data-search-pick]")) { resetTopSearch(); return; }
+  const link = e.target.closest('a[href^="#/"]');
+  if (!link) return;
+  if (link.closest("#searchResults") && ui.searchQuery) ui.searchQuery = "";
+  if (link.closest("#charGrid") && ui.charQuery) { ui.charQuery = ""; scrollMemory.delete("personaggi//"); }
+  if (link.closest("#eventList") && ui.eventQuery) { ui.eventQuery = ""; scrollMemory.delete("eventi//"); }
 });
 
 /* =========================================================

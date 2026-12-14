@@ -9,6 +9,15 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.7.0 — 14/12/2026
+- **Ricerca migliorata**:
+  - nella barra in alto i suggerimenti compaiono mentre scrivi (opere, identità, personaggi, eventi) e si scelgono con mouse o frecce + Invio;
+  - tutte le barre hanno la ✕ per cancellare e si svuotano quando apri un risultato;
+  - si possono scrivere più parole in qualsiasi ordine ("parker tobey"), senza badare agli accenti; prima i nomi che iniziano così;
+  - la pagina Cerca trova anche identità ed eventi.
+- Tornando a Opere, Personaggi, Eventi o Cerca dopo aver aperto una scheda si riparte dal punto in cui eri (anche nelle file scorrevoli).
+- Scheda dell'identità più pulita: niente scritte, solo i personaggi collegati.
+
 ## 2.6.0 — 14/12/2026
 - **Persone e identità separate**: nell'elenco dei personaggi "Peter Parker" e "Spider-Man", "Tony Stark" e "Iron Man" sono due voci diverse.
   - Nella scheda della persona c'è l'identità in cui si trasforma (link).
