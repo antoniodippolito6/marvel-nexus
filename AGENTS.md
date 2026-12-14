@@ -71,7 +71,7 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
   - `kind`: `family` | `love` | `ally` | `rival` | `enemy`. Le varianti dello stesso personaggio in altri universi sono
     personaggi separati (es. Peter Parker MCU / Raimi / Webb) collegati in `VARIANT_GROUPS`.
   - `universe`: sempre all'italiana, `Terra-616`, `Terra-10005` (X-Men Fox/Deadpool), `Terra-92131` (X-Men '97), `Terra-96283`
-    (Raimi), `Terra-120703` (The Amazing Spider-Man), `Terra-1610`, `Terra-828` (Fantastici Quattro), `Universo Sony`, `Universo animato`…
+    (Raimi), `Terra-120703` (The Amazing Spider-Man), `Terra-1610`, `Terra-828` (Fantastici Quattro), `Terra-688` (film Sony: Venom, Morbius, Kraven, Madame Web), `Universo animato`…
   - Le foto sono quelle dell'attore (TMDB): `photo` è la principale, `photos: [url…]` le altre della galleria;
     `photoManual: true` = scelta a mano, non va mai sostituita.
   - **Varianti**: lo stesso personaggio in universi diversi = schede separate unite in un gruppo. I gruppi sono in
@@ -82,7 +82,8 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
     Nell'elenco persona e identità sono voci separate (`#/personaggio/<id>` e `#/identita/<slug>`).
     Eccezioni e unioni (Hawkeye = Occhio di Falco, Sam Wilson anche Falcon, Hank Pym anche Ant-Man…) sono in
     `MANTLE_SKIP`, `MANTLE_RENAME`, `MANTLE_EXTRA` in data.js. Foto e descrizione di un'identità stanno nel catalogo
-    in `mantles: [{ id: slug, photo, photos, summary }]`.
+    in `mantles: [{ id: "slug@idPersonaggio" (una versione) oppure "slug" (tutte), photo, photos, summary }]`.
+    Ogni identità ha una scheda per versione: `#/identita/<slug>/<idPersonaggio>`.
 - **Evento**: `{ id: "ev_...", name, when, order, summary, consequences, works: [...], characters: [...] }`
   - `order` < 300 = MCU in ordine cronologico; ≥ 300 = altri universi.
 

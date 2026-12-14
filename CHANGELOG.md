@@ -9,6 +9,12 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.8.0 — 14/12/2026
+- **Identità divise per versione**: come le persone, ogni identità ha una scheda per ogni versione, con le linguette per universo e interprete (Rhino: Terra-120703 · Paul Giamatti e Terra-688 · Alessandro Nivola; Spider-Man: una per ogni Peter e per Miles…). Foto e descrizione si scelgono per ogni versione.
+- L'universo dei film Sony (Venom, Morbius, Kraven, Madame Web) ora è **Terra-688**, il numero indicato in Across the Spider-Verse.
+- Correzioni: Jessica Drew viene da Terra-404; Mac Gargan è anche Scorpione.
+- Nuovi personaggi da Spider-Man: Brand New Day: Jean Grey (Sadie Sink, unita alle altre versioni di Jean), Bill Metzger, Tombstone; Scorpione nel film.
+
 ## 2.7.0 — 14/12/2026
 - **Ricerca migliorata**:
   - nella barra in alto i suggerimenti compaiono mentre scrivi (opere, identità, personaggi, eventi) e si scelgono con mouse o frecce + Invio;

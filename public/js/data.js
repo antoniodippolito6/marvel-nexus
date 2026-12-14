@@ -49,8 +49,9 @@ const LEGACY_PHASEABLE = new Set(["infinity", "multiverse_mcu", "animation"]);
 
 // Versione dello schema dati su Firestore:
 // 2 = fasi MCU · 3 = revisione personaggi/legami · 4 = schede estese · 5 = uscite 2026 e schede per tutti
-// 6 = eventi chiave e ordine cronologico della storia · 7 = varianti con il nome dell'universo (Terra-616…).
-export const SCHEMA_VERSION = 7;
+// 6 = eventi chiave e ordine cronologico della storia · 7 = varianti con il nome dell'universo (Terra-616…)
+// 8 = universo Sony = Terra-688, correzioni (Jessica Drew Terra-404, Mac Gargan / Scorpione).
+export const SCHEMA_VERSION = 8;
 
 /* ---------------- Varianti e universi ---------------- */
 // Gruppi di varianti aggiunti dopo la 2.4 (si uniscono a VARIANT_GROUPS di profiles.js quando hanno un membro in comune).
@@ -74,7 +75,9 @@ const EXTRA_VARIANT_GROUPS = [
   ["c_jubilee_xm97", "c_jubilee_fox"],
   ["c_xavier", "c_xavier_xm97"],
   ["c_cable_fox", "c_cable_xm97"],
-  ["c_loki", "c_classic_loki", "c_kid_loki", "c_boastful_loki", "c_alligator_loki"]
+  ["c_loki", "c_classic_loki", "c_kid_loki", "c_boastful_loki", "c_alligator_loki"],
+  ["c_jean_grey", "c_jean_mcu"],
+  ["c_tombstone_mcu", "c_lonnie"]
 ];
 function mergeGroups(groups) {
   const out = [];
@@ -90,8 +93,7 @@ export const ALL_VARIANT_GROUPS = mergeGroups([...VARIANT_GROUPS, ...EXTRA_VARIA
 // Universi scritti in modo uniforme, all'italiana: "Terra-616", "Terra-10005"…
 const UNIVERSE_NAMES = {
   "Earth-199999": "Terra-616",
-  "Earth-199999 → universo Sony": "Terra-616 → Universo Sony",
-  "Fox X-Men Universe": "Terra-10005",
+    "Fox X-Men Universe": "Terra-10005",
   "Fox X-Men Universe / Il Vuoto": "Terra-10005 / Il Vuoto",
   "Fox X-Men / Earth-10005": "Terra-10005",
   "Universo Fox / Il Vuoto": "Terra-10005 / Il Vuoto",
@@ -109,7 +111,9 @@ const UNIVERSE_NAMES = {
   "Earth-616B (Spider-Verse)": "Terra-616B",
   "Earth-50101 (Mumbattan)": "Terra-50101",
   "Fantastici Quattro (MCU)": "Terra-828",
-  "Sony Spider-Verse": "Universo Sony",
+  "Sony Spider-Verse": "Terra-688",
+  "Universo Sony": "Terra-688",
+  "Earth-199999 → universo Sony": "Terra-616 → Terra-688",
   "Earth-616 (Hex di Westview)": "Terra-616 (Westview)",
   "Universo corrotto dal Darkhold": "Universo distrutto (Darkhold)",
   "Linea temporale alternativa / Loki": "Linea temporale alternativa",
@@ -459,6 +463,10 @@ export function migrate(state, version) {
     const r = computeVariantsV7(next); next = r.next;
     if (r.changed) notes.push(`${r.changed} schede con l'universo aggiornato`);
   }
+  if (version < 8) {
+    const r = computeFixesV8(next); next = r.next;
+    if (r.changed) notes.push(`${r.changed} schede corrette`);
+  }
   return { next, notes };
 }
 
@@ -670,4 +678,23 @@ export function buildMantles(characters) {
     for (const cid of ids) if (exists.has(cid)) add(name, cid);
   }
   return { bySlug, byChar };
+}
+
+/* ---------------- Migrazione 8: universo Sony = Terra-688 e piccole correzioni ---------------- */
+// Cambia solo i valori ancora uguali a quelli scritti dall'app (le modifiche a mano restano).
+const FIXES_V8 = [
+  { id: "c_jessica_drew", field: "universe", from: "Terra-332", to: "Terra-404" },
+  { id: "c_mac_gargan", field: "name", from: "Mac Gargan", to: "Mac Gargan / Scorpione" }
+];
+export function computeFixesV8(state) {
+  let changed = 0;
+  const characters = state.characters.map((c) => {
+    const out = { ...c };
+    if (c.universe === "Universo Sony") out.universe = "Terra-688";
+    if (c.universe === "Terra-616 → Universo Sony") out.universe = "Terra-616 → Terra-688";
+    for (const f of FIXES_V8) if (f.id === c.id && c[f.field] === f.from) out[f.field] = f.to;
+    if (out.universe !== c.universe || out.name !== c.name) changed++;
+    return out;
+  });
+  return { next: { ...state, characters }, changed };
 }

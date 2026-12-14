@@ -257,13 +257,12 @@ const firstYear = (c) => Math.min(9999, ...(c.works || []).map(work).filter(Bool
 const wearersOf = (m) => m.wearers.map(char).filter(Boolean).sort((a, b) => (firstYear(a) - firstYear(b)) || compareIt(a.name, b.name));
 function mantleLinks(c) {
   const ms = mantlesOfChar(c);
-  return ms.map((m) => `<a href="#/identita/${esc(m.id)}">${esc(m.name)}</a>`).join(" · ");
+  return ms.map((m) => `<a href="#/identita/${esc(m.id)}/${esc(c.id)}">${esc(m.name)}</a>`).join(" · ");
 }
 function mantleCard(m) {
   const ws = wearersOf(m);
-  const names = [...new Set(ws.map((c) => splitName(c).main))];
-  const sub = names.length > 2 ? `${names.slice(0, 2).join(", ")} e altri ${names.length - 2}` : names.join(" e ");
-  const photo = photosOf(mantleExtra(m.id))[0];
+  const sub = ws.length > 1 ? `${ws.length} versioni` : splitName(ws[0] || {}).main || "";
+  const photo = photosOf(mantleExtra(m.id))[0] || (ws[0] ? photosOf(mantleExtra(`${m.id}@${ws[0].id}`))[0] : "");
   const tint = branchStyle(ws[0]?.branch).color;
   return `
     <a class="char-card mantle-card" href="#/identita/${esc(m.id)}">
@@ -752,43 +751,41 @@ function viewPersonaggio(id) {
     </div>`;
 }
 
-function viewIdentita(id) {
+// Ogni identità ha una scheda per ogni versione (chi la indossa, in quale universo), come le persone.
+function viewIdentita(id, wearerId) {
   const m = mantleById(id);
   if (!m) return notFound("Identità non trovata");
-  const ex = mantleExtra(id);
   const ws = wearersOf(m);
-  const tint = branchStyle(ws[0]?.branch).color;
-  const byWork = new Map();
-  for (const c of ws) for (const wid of c.works || []) {
-    if (!work(wid)) continue;
-    if (!byWork.has(wid)) byWork.set(wid, []);
-    byWork.get(wid).push(c);
-  }
-  const works = sortWorks([...byWork.keys()].map(work), state.nodes);
-  const universes = [...new Set(ws.map((c) => c.universe).filter(Boolean))];
-  const label = (c) => {
-    const twins = ws.filter((o) => splitName(o).main === splitName(c).main).length > 1;
-    return twins ? `${splitName(c).main} (${c.universe || "?"})` : splitName(c).main;
-  };
+  const c = ws.find((x) => x.id === wearerId) || ws[0];
+  const key = `${id}@${c.id}`;
+  const ex = { ...mantleExtra(id), ...Object.fromEntries(Object.entries(mantleExtra(key)).filter(([, v]) => v && (!Array.isArray(v) || v.length))) };
+  const tint = branchStyle(c.branch).color;
+  const works = sortWorks((c.works || []).map(work).filter(Boolean), state.nodes);
+  const tabs = ws.length > 1 ? `<nav class="variant-tabs scroll-x" aria-label="Versioni dell'identità">${ws.map((v) => {
+      const l = variantLabel(v, ws.map((x) => x.id));
+      return `<a class="variant-tab ${v.id === c.id ? "is-active" : ""}" href="#/identita/${esc(id)}/${esc(v.id)}" ${v.id === c.id ? 'aria-current="page"' : ""}>
+        <b>${esc(l.universe)}</b>${l.second ? `<span>${esc(l.second)}</span>` : ""}</a>`;
+    }).join("")}</nav>` : "";
   return `
     <div class="page page-detail">
       <div class="detail-top">
         <button class="btn btn-ghost" data-action="back" data-fallback="#/personaggi">${I.back}<span>Personaggi</span></button>
         <span class="detail-actions">
-          <button class="icon-btn" data-action="edit-mantle" data-id="${esc(id)}" aria-label="Modifica identità">${I.edit}</button>
+          <button class="icon-btn" data-action="edit-mantle" data-id="${esc(id)}" data-wearer="${esc(c.id)}" aria-label="Modifica identità">${I.edit}</button>
         </span>
       </div>
       <div class="char-layout">
-        <aside class="char-aside">${heroGallery("m:" + id, photosOf(ex), tint, m.name)}</aside>
+        <aside class="char-aside">${heroGallery("m:" + key, photosOf(ex), tint, m.name)}</aside>
         <div class="char-main">
           <div class="char-head">
-            <div class="pills">${pill("Identità", tint)}${universes.slice(0, 3).map((u) => pill(u)).join("")}</div>
+            <div class="pills">${pill("Identità", tint)}${c.universe ? pill(c.universe) : ""}</div>
             <h1 class="char-name">${esc(m.name)}</h1>
+            ${tabs}
             ${ex.summary ? `<p class="lead">${esc(ex.summary)}</p>` : ""}
           </div>
           <div class="char-body">
             <section class="block">
-              <div class="char-grid compact">${ws.map((c) => charCard(c, [c.universe, c.actor].filter(Boolean).join(" · "))).join("")}</div>
+              <div class="char-grid compact">${charCard(c, [c.universe, c.actor].filter(Boolean).join(" · "))}</div>
             </section>
             <section class="block">
               <div class="block-head"><h2>Apparizioni</h2><span class="muted">${works.length} titoli · ${works.filter((w) => isSeen(w.id)).length} visti</span></div>
@@ -796,8 +793,9 @@ function viewIdentita(id) {
                 <div class="list-row" style="--tint:${branchStyle(w.branch).color}">
                   <a href="#/opera/${esc(w.id)}" class="list-row-main">
                     <span class="list-title">${esc(titleOf(w))}</span>
-                    <span class="muted small">${yearOf(w) !== 9999 ? yearOf(w) + " · " : ""}${ws.length > 1 ? esc(byWork.get(w.id).map(label).join(", ")) : esc(branchStyle(w.branch).short)}</span>
+                    <span class="muted small">${yearOf(w) !== 9999 ? yearOf(w) + " · " : ""}${esc(branchStyle(w.branch).short)}</span>
                   </a>
+                  ${c.roles?.[w.id] ? `<span class="role ${c.roles[w.id] === "Protagonista" ? "is-lead" : ""}">${esc(c.roles[w.id])}</span>` : ""}
                   ${seenToggle(w.id)}
                 </div>`).join("") || empty("Nessuna apparizione registrata.")}</div>
             </section>
@@ -807,24 +805,26 @@ function viewIdentita(id) {
     </div>`;
 }
 
-function editMantle(id) {
+function editMantle(id, wearerId) {
   const m = mantleById(id);
   if (!m) return;
-  const ex = mantleExtra(id);
-  openSheet(`Modifica ${m.name}`, `
+  const c = char(wearerId) || wearersOf(m)[0];
+  const key = `${id}@${c.id}`;
+  const own = mantleExtra(key), generic = mantleExtra(id);
+  const ex = { photo: own.photo || generic.photo || "", photos: own.photos?.length ? own.photos : generic.photos || [], summary: own.summary || generic.summary || "" };
+  openSheet(`Modifica ${m.name} · ${c.universe || splitName(c).main}`, `
     <fieldset><legend>Identità</legend>
-      <p class="muted small">Chi la indossa dipende dalle schede dei personaggi: il nome dopo « / » (es. "Peter Parker / Spider-Man").</p>
       ${field("Foto principale (URL)", `<input id="mPhoto" type="url" value="${esc(ex.photo || "")}" placeholder="https://…">`, "Ad esempio il costume")}
       ${field("Altre foto", `<textarea id="mPhotos" rows="3" placeholder="https://… (un link per riga)">${esc((ex.photos || []).join("\n"))}</textarea>`, "Un link per riga")}
       ${field("Descrizione", `<textarea id="mSummary" rows="4">${esc(ex.summary || "")}</textarea>`)}
     </fieldset>`,
-    `<button class="btn btn-primary" data-action="save-mantle" data-id="${esc(id)}">Salva</button>`);
+    `<button class="btn btn-primary" data-action="save-mantle" data-id="${esc(key)}">Salva</button>`);
 }
 function saveMantle(id) {
   const photo = val("mPhoto");
   const obj = { id, photo, photos: [...new Set(val("mPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== photo), summary: val("mSummary") };
   const mantlesList = [...state.mantles.filter((x) => x.id !== id), obj];
-  saveState({ ...state, mantles: mantlesList }, { reason: `identità "${mantleById(id)?.name || id}"` });
+  saveState({ ...state, mantles: mantlesList }, { reason: `identità "${mantleById(id.split("@")[0])?.name || id}"` });
   closeSheet();
   toast("Identità salvata");
 }
@@ -1019,7 +1019,7 @@ function render({ keepScroll = false } = {}) {
   const sel = focusId && typeof active.selectionStart === "number" ? active.selectionStart : null;
 
   const views = { opere: viewOpere, opera: () => viewOpera(route.id), personaggi: viewPersonaggi,
-                  personaggio: () => viewPersonaggio(route.id), identita: () => viewIdentita(route.id), cerca: viewCerca,
+                  personaggio: () => viewPersonaggio(route.id), identita: () => viewIdentita(route.id, route.extra), cerca: viewCerca,
                   eventi: viewEventi, evento: () => viewEvento(route.id) };
   $("view").innerHTML = hasData || route.name === "cerca" ? (views[route.name] || viewOpere)() : `<div class="page"><p class="muted">Caricamento…</p></div>`;
 
@@ -1597,7 +1597,7 @@ const ACTIONS = {
   "tmdb-work": () => tmdbFillOne("work"),
   "tmdb-char": () => tmdbFillOne("char"),
   "map-card-close": () => selectNode(null),
-  "edit-mantle": (el) => editMantle(el.dataset.id),
+  "edit-mantle": (el) => editMantle(el.dataset.id, el.dataset.wearer),
   "save-mantle": (el) => saveMantle(el.dataset.id),
   "map-select": (el) => focusNode(el.dataset.id),
   "photo-pick": (el) => { ui.photoPick[el.dataset.id] = el.dataset.url; render({ keepScroll: true }); },
