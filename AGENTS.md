@@ -9,7 +9,10 @@ spunte "visto", anti-spoiler. Antonio lo condivide con alcuni amici in sola lett
 
 - Online: https://marvel-map-1e137.web.app (Firebase Hosting, progetto `marvel-map-1e137`)
 - Proprietario: Antonio, riconosciuto dal suo UID Firebase (unico che modifica il catalogo)
-- Lingua: **tutti i testi dell'interfaccia e della documentazione sono in italiano**.
+- Lingua: **tutti i testi dell'interfaccia e della documentazione sono in italiano**, MA:
+  - **titoli di film e serie sempre in inglese** (titolo originale, es. "Guardians of the Galaxy (2014)");
+  - **nomi dei personaggi e delle identità in inglese**, con l'italiano tra parentesi solo se diverso:
+    "T'Challa / Black Panther (Pantera Nera)", "Natasha Romanoff / Black Widow (Vedova Nera)", "Tony Stark / Iron Man".
 - Pubblicazione: la fa Antonio con `npx firebase-tools deploy` (sito + regole Firestore). Non hai accesso al suo account Firebase.
 
 ## 2. Regole d'oro
@@ -78,6 +81,8 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
     `VARIANT_GROUPS` (profiles.js) ed `EXTRA_VARIANT_GROUPS` (data.js); il primo id è la versione mostrata nell'elenco.
     Un personaggio nuovo si aggiunge a un gruppo con il campo `variants: ["c_id_di_una_variante"]`.
     Il nome di una variante NON contiene precisazioni tra parentesi ("(Raimi)", "(Earth-838)"): la distingue l'universo.
+    Uno stesso personaggio interpretato da attori diversi in età diverse (X-Men Fox: Hoult/Grammer, McAvoy/Stewart…) ha una
+    scheda per attore, unite nello stesso gruppo (vedi `SPLITS` in english.js).
   - **Identità** (Spider-Man, Iron Man…): derivano dalla parte del nome dopo « / » ("Peter Parker / Spider-Man").
     Nell'elenco persona e identità sono voci separate (`#/personaggio/<id>` e `#/identita/<slug>`).
     Eccezioni e unioni (Hawkeye = Occhio di Falco, Sam Wilson anche Falcon, Hank Pym anche Ant-Man…) sono in

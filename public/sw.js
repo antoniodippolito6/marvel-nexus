@@ -18,6 +18,7 @@ const ASSETS = [
   "./js/timeline.js",
   "./js/tmdb.js",
   "./js/aggiunte.js",
+  "./js/english.js",
   "./js/firebase.js",
   "./icon.svg",
   "./favicon.svg",

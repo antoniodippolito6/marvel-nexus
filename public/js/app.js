@@ -30,7 +30,7 @@ const isOwner = () => Boolean(currentUser) && currentUser.uid === OWNER_UID;
 // Azioni che modificano il catalogo: riservate al proprietario.
 const OWNER_ACTIONS = new Set([
   "new-work", "edit-work", "save-work", "delete-work", "new-edge", "save-edge", "delete-edge",
-  "new-char", "new-char-for-work", "edit-char", "save-char", "delete-char",
+  "new-char", "new-char-for-work", "edit-char", "save-char", "delete-char", "new-variant", "link-variant", "unlink-variant",
   "new-event", "edit-event", "save-event", "delete-event",
   "tmdb-save-key", "tmdb-run", "tmdb-work", "tmdb-char",
   "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle", "save-mantle"
@@ -667,6 +667,7 @@ function viewPersonaggio(id) {
         <button class="btn btn-ghost" data-action="back" data-fallback="#/personaggi">${I.back}<span>Personaggi</span></button>
         <span class="detail-actions">
           ${works.length ? `<a class="btn btn-ghost" href="#/mappa/c/${esc(c.id)}">${I.map}<span>Mappa</span></a>` : ""}
+          <button class="btn btn-ghost" data-action="new-variant" data-id="${esc(c.id)}">${I.plus}<span>Versione</span></button>
           <button class="icon-btn" data-action="edit-char" data-id="${esc(c.id)}" aria-label="Modifica scheda">${I.edit}</button>
         </span>
       </div>
@@ -1186,51 +1187,76 @@ function relRow(r = {}) {
       <button class="icon-btn small" data-action="rel-remove" aria-label="Rimuovi relazione">${I.close}</button>
     </div>`;
 }
-function editChar(id, preWorks = []) {
+const EDITOR_TABS = [["e-id", "Identità"], ["e-foto", "Foto"], ["e-desc", "Descrizione"], ["e-poteri", "Poteri"],
+  ["e-storia", "Storia"], ["e-rel", "Relazioni"], ["e-app", "Apparizioni"], ["e-ver", "Versioni"]];
+// Collegamenti scelti dall'utente tra due versioni (campo "variants", in un verso o nell'altro).
+const userLinksOf = (id) => state.characters.filter((x) => x.id !== id &&
+  ((char(id)?.variants || []).includes(x.id) || (x.variants || []).includes(id))).map((x) => x.id);
+function variantRow(v, removable) {
+  return `<div class="row variant-row" data-id="${esc(v.id)}">
+    <span><b>${esc(v.universe || "Universo ?")}</b> <span class="muted">· ${esc(v.actor || splitName(v).main)}</span></span>
+    ${removable ? `<button class="btn btn-ghost small" data-action="unlink-variant" data-id="${esc(v.id)}">Scollega</button>` : `<span class="muted small">dal catalogo</span>`}
+  </div>`;
+}
+function photoPreview(urls) {
+  const list = urls.filter(isHttpUrl);
+  return list.length ? list.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join("") : `<span class="muted small">Nessuna foto</span>`;
+}
+
+/** Editor del personaggio a sezioni. preset: valori iniziali per una scheda nuova (es. una nuova versione). */
+function editChar(id, preWorks = [], preset = null) {
   const c = id ? char(id) : null;
+  const d = c || preset || {};
   const works = new Set(c ? c.works || [] : preWorks);
-  const roles = c?.roles || {};
+  const roles = d.roles || {};
   const lines = (arr, fn) => (arr || []).map(fn).join("\n");
+  const nm = splitName(d);
+  const universes = [...new Set(state.characters.map((x) => x.universe).filter(Boolean))].sort(compareIt);
+  const group = c ? (groupOf(c) || []).filter((x) => x !== c.id).map(char).filter(Boolean) : [];
+  const userLinks = new Set(c ? userLinksOf(c.id) : (d.variants || []));
+  const presetLinks = !c ? (d.variants || []).map(char).filter(Boolean) : [];
+  const pane = (key, html) => `<section class="editor-pane" data-pane="${key}" ${key === "e-id" ? "" : "hidden"}>${html}</section>`;
   const body = `
-    <fieldset><legend>Identità</legend>
-      ${field("Nome", `<input id="cName" value="${esc(c?.name || "")}" placeholder="Es. Tony Stark / Iron Man">`, "Usa « / » per separare nome e identità da eroe")}
-      ${field("Alias, titolo o ruolo", `<input id="cAlias" value="${esc(c?.alias || "")}">`)}
+    <nav class="editor-tabs scroll-x" aria-label="Sezioni della scheda">${EDITOR_TABS.map(([k, l], i) =>
+      `<button type="button" class="chip ${i === 0 ? "is-active" : ""}" data-action="editor-tab" data-pane="${k}">${l}</button>`).join("")}</nav>
+    ${pane("e-id", `
       <div class="field-row">
-        ${field("Vero nome", `<input id="cReal" value="${esc(c?.realName || "")}">`)}
-        ${field("Interprete", `<input id="cActor" value="${esc(c?.actor || "")}">`)}
+        ${field("Nome della persona", `<input id="cName" value="${esc(nm.main)}" placeholder="Es. Tony Stark">`)}
+        ${field("Identità da eroe o villain", `<input id="cMantle" value="${esc(nm.sub)}" placeholder="Es. Iron Man">`, "Se diverso, l'italiano tra parentesi: Black Panther (Pantera Nera)")}
+      </div>
+      ${field("Alias, titolo o ruolo", `<input id="cAlias" value="${esc(d.alias || "")}">`)}
+      <div class="field-row">
+        ${field("Vero nome", `<input id="cReal" value="${esc(d.realName || "")}">`)}
+        ${field("Interprete", `<input id="cActor" value="${esc(d.actor || "")}">`)}
       </div>
       <div class="field-row">
-        ${field("Universo", `<input id="cUniverse" value="${esc(c?.universe ?? "Earth-616")}">`)}
-        ${field("Stato", `<input id="cStatus" value="${esc(c?.status || "")}" placeholder="Vivo, Deceduto (…)">`)}
+        ${field("Universo", `<input id="cUniverse" list="universeList" value="${esc(d.universe ?? "Terra-616")}" placeholder="Terra-616"><datalist id="universeList">${universes.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>`)}
+        ${field("Stato", `<input id="cStatus" value="${esc(d.status || "")}" placeholder="Vivo, Deceduto (…)">`)}
       </div>
-      ${field("Saga, fase o universo", `<select id="cBranch">${branchOptions(c?.branch || DEFAULT_BRANCH)}</select>`)}
-      ${field("Affiliazioni", `<input id="cAff" value="${esc((c?.affiliations || []).join(", "))}">`, "Separate da virgola")}
-      ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(c?.photo || "")}" placeholder="https://…">`,
-        "Se la scrivi o la cancelli tu, la ricerca automatica non la tocca più.")}
-      ${field("Altre foto", `<textarea id="cPhotos" rows="3" placeholder="https://… (un link per riga)">${esc((c?.photos || []).join("\n"))}</textarea>`,
-        "Un link per riga. Nella scheda compaiono come galleria sotto la foto principale.")}
-      ${field("Variante di", `<select id="cVariantOf"><option value="">— nessuna —</option>${[...state.characters]
-        .filter((x) => x.id !== c?.id).sort((a, b) => compareIt(a.name, b.name))
-        .map((x) => `<option value="${esc(x.id)}" ${(c?.variants || [])[0] === x.id ? "selected" : ""}>${esc(x.name)}${x.universe ? ` · ${esc(x.universe)}` : ""}</option>`).join("")}</select>`,
-        c && groupOf(c) && !(c.variants || []).length ? `Fa già parte di un gruppo di ${groupOf(c).length} versioni.` : "Se è un'altra versione di un personaggio esistente, le schede vengono unite.")}
-    </fieldset>
-    <fieldset><legend>Descrizione</legend>
-      ${field("In breve", `<textarea id="cSummary" rows="3">${esc(c?.summary || "")}</textarea>`)}
-      ${field("Biografia completa", `<textarea id="cBio" rows="6">${esc(c?.bio || "")}</textarea>`)}
-    </fieldset>
-    <fieldset><legend>Poteri ed equipaggiamento</legend>
-      ${field("Poteri e abilità", `<input id="cPowers" value="${esc((c?.powers || []).join(", "))}">`, "Separati da virgola")}
-      ${field("Equipaggiamento", `<textarea id="cEquip" rows="4" placeholder="Scudo in vibranio — Dono di Howard Stark">${esc(lines(c?.equipment, (e) => e.note ? `${e.name} — ${e.note}` : e.name))}</textarea>`, "Uno per riga: Nome — nota")}
-    </fieldset>
-    <fieldset><legend>Storia</legend>
-      ${field("Tappe", `<textarea id="cStory" rows="6" placeholder="Fase 1 | Titolo | Cosa succede">${esc(lines(c?.story, (s) => `${s.phase} | ${s.title} | ${s.text}`))}</textarea>`, "Una per riga: Fase | Titolo | Testo")}
-    </fieldset>
-    <fieldset><legend>Relazioni</legend>
-      <div id="relRows">${(c?.relations || []).map(relRow).join("")}</div>
-      <button class="btn btn-ghost" data-action="rel-add">${I.plus}<span>Aggiungi relazione</span></button>
-    </fieldset>
-    <fieldset><legend>Apparizioni</legend>
-      <input type="search" id="cWorkFilter" placeholder="Filtra titoli…" aria-label="Filtra titoli" class="mb">
+      ${field("Saga, fase o universo", `<select id="cBranch">${branchOptions(d.branch || DEFAULT_BRANCH)}</select>`)}
+      ${field("Affiliazioni", `<input id="cAff" value="${esc((d.affiliations || []).join(", "))}">`, "Separate da virgola")}`)}
+    ${pane("e-foto", `
+      ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(d.photo || "")}" placeholder="https://…">`)}
+      <div class="photo-preview" id="cPhotoPreview">${photoPreview([d.photo || ""])}</div>
+      ${field("Altre foto", `<textarea id="cPhotos" rows="4" placeholder="https://… (un link per riga)">${esc((d.photos || []).join("\n"))}</textarea>`, "Un link per riga: nella scheda compaiono come galleria.")}
+      <div class="photo-preview" id="cPhotosPreview">${photoPreview(d.photos || [])}</div>`)}
+    ${pane("e-desc", `
+      ${field("In breve", `<textarea id="cSummary" rows="4">${esc(d.summary || "")}</textarea>`)}
+      ${field("Biografia completa", `<textarea id="cBio" rows="8">${esc(d.bio || "")}</textarea>`)}`)}
+    ${pane("e-poteri", `
+      ${field("Poteri e abilità", `<input id="cPowers" value="${esc((d.powers || []).join(", "))}">`, "Separati da virgola")}
+      ${field("Equipaggiamento", `<textarea id="cEquip" rows="5" placeholder="Scudo in vibranio — Dono di Howard Stark">${esc(lines(d.equipment, (e) => e.note ? `${e.name} — ${e.note}` : e.name))}</textarea>`, "Uno per riga: Nome — nota")}`)}
+    ${pane("e-storia", `
+      ${field("Tappe", `<textarea id="cStory" rows="10" placeholder="Fase 1 | Titolo | Cosa succede">${esc(lines(d.story, (st) => `${st.phase} | ${st.title} | ${st.text}`))}</textarea>`, "Una per riga: Fase | Titolo | Testo")}`)}
+    ${pane("e-rel", `
+      <div id="relRows">${(d.relations || []).map(relRow).join("")}</div>
+      <button class="btn btn-ghost" data-action="rel-add">${I.plus}<span>Aggiungi relazione</span></button>`)}
+    ${pane("e-app", `
+      <div class="field-row">
+        <input type="search" id="cWorkFilter" placeholder="Filtra titoli…" aria-label="Filtra titoli">
+        <label class="switch-row small"><input type="checkbox" id="cOnlyChecked"> <span>Solo selezionate</span></label>
+      </div>
+      <p class="muted small" id="cWorkCount">${works.size} opere selezionate</p>
       <div class="work-checks">
         ${sortWorks(state.nodes, state.nodes).map((w) => `
           <div class="work-check" data-label="${esc(normalize(w.label))}">
@@ -1239,21 +1265,69 @@ function editChar(id, preWorks = []) {
               ${ROLE_OPTIONS.map((r) => `<option value="${r}" ${r === (roles[w.id] || "") ? "selected" : ""}>${r || "Ruolo…"}</option>`).join("")}
             </select>
           </div>`).join("")}
+      </div>`)}
+    ${pane("e-ver", `
+      <p class="muted small">Le versioni sono lo stesso personaggio in un altro universo o con un altro interprete: nell'elenco compaiono come una sola voce, nella scheda come linguette.</p>
+      <input type="hidden" id="cVariants" value="${esc([...userLinks].join(","))}">
+      <div class="rows" id="cVariantRows">
+        ${group.map((v) => variantRow(v, userLinks.has(v.id))).join("")}
+        ${presetLinks.map((v) => variantRow(v, true)).join("")}
+        ${!group.length && !presetLinks.length ? `<p class="muted small" id="cNoVariants">Per ora nessun'altra versione.</p>` : ""}
       </div>
-    </fieldset>`;
+      ${c ? `<button class="btn btn-outline" data-action="new-variant" data-id="${esc(c.id)}">${I.plus}<span>Crea una nuova versione da zero</span></button>` : ""}
+      <div class="field-row">
+        <select id="cLinkSelect" aria-label="Scheda da collegare"><option value="">Collega una scheda esistente…</option>${[...state.characters]
+          .filter((x) => x.id !== c?.id).sort((a, b) => compareIt(a.name, b.name))
+          .map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.universe ? ` · ${esc(x.universe)}` : ""}${x.actor ? ` · ${esc(x.actor)}` : ""}</option>`).join("")}</select>
+        <button class="btn btn-ghost" data-action="link-variant">Collega</button>
+      </div>`)}`;
   const foot = `
     ${c ? `<button class="btn btn-danger" data-action="delete-char" data-id="${esc(c.id)}">Elimina</button>` : ""}
     <button class="btn btn-primary" data-action="save-char" data-id="${esc(c?.id || "")}">Salva</button>`;
-  openSheet(c ? "Modifica scheda" : "Nuovo personaggio", body, foot);
+  const title = c ? `Modifica ${nm.main}` : preset?.variants?.length ? `Nuova versione di ${splitName(char(preset.variants[0]) || {}).main}` : "Nuovo personaggio";
+  openSheet(title, body, foot);
+  if (preset?.variants?.length) setEditorTab("e-id");
+}
+function setEditorTab(key) {
+  document.querySelectorAll(".editor-tabs .chip").forEach((b) => b.classList.toggle("is-active", b.dataset.pane === key));
+  document.querySelectorAll(".editor-pane").forEach((p) => { p.hidden = p.dataset.pane !== key; });
+  $("sheet").querySelector(".sheet-body").scrollTop = 0;
+}
+function newVariant(id) {
+  const c = char(id);
+  if (!c) return;
+  closeSheet();
+  editChar(null, [], {
+    name: c.name, alias: c.alias, realName: c.realName, branch: c.branch, universe: "", actor: "", status: "",
+    affiliations: c.affiliations || [], powers: c.powers || [], variants: [c.id]
+  });
+}
+function linkVariant() {
+  const sel = $("cLinkSelect"), vid = sel.value;
+  if (!vid) return;
+  const list = new Set(val("cVariants").split(",").filter(Boolean));
+  if (list.has(vid) || document.querySelector(`#cVariantRows [data-id="${CSS.escape(vid)}"]`)) return toast("È già una sua versione.");
+  list.add(vid);
+  $("cVariants").value = [...list].join(",");
+  $("cNoVariants")?.remove();
+  $("cVariantRows").insertAdjacentHTML("beforeend", variantRow(char(vid), true));
+  sel.value = "";
+}
+function unlinkVariant(vid) {
+  const list = new Set(val("cVariants").split(",").filter(Boolean));
+  list.delete(vid);
+  $("cVariants").value = [...list].join(",");
+  document.querySelector(`#cVariantRows [data-id="${CSS.escape(vid)}"]`)?.remove();
 }
 function saveChar(id) {
-  const name = val("cName");
-  if (!name) return toast("Inserisci il nome", "error");
+  const main = val("cName"), mantle = val("cMantle");
+  if (!main) { setEditorTab("e-id"); return toast("Inserisci il nome", "error"); }
+  const name = mantle ? `${main} / ${mantle}` : main;
   const prev = id ? char(id) : {};
   const works = [...document.querySelectorAll(".c-work:checked")].map((el) => el.value);
   const roles = {};
   document.querySelectorAll(".c-role").forEach((el) => { if (el.value && works.includes(el.dataset.work)) roles[el.dataset.work] = el.value; });
-  const split = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const split = (t) => t.split(",").map((x) => x.trim()).filter(Boolean);
   const equipment = val("cEquip").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
     const [n, ...rest] = l.split(/\s+—\s+|\s+-\s+/); return { name: n.trim(), note: rest.join(" — ").trim() };
   });
@@ -1264,17 +1338,23 @@ function saveChar(id) {
   const relations = [...document.querySelectorAll("#relRows .rel-row")].map((row) => ({
     id: row.querySelector(".rel-id").value, role: row.querySelector(".rel-role").value.trim(), kind: row.querySelector(".rel-kind").value
   })).filter((r) => r.id && r.id !== id);
+  const newId_ = id || newId("c");
+  const links = val("cVariants").split(",").filter((x) => x && x !== newId_ && char(x));
+  const removed = id ? userLinksOf(id).filter((x) => !links.includes(x)) : [];
   const obj = {
     ...prev,
-    id: id || newId("c"),
+    id: newId_,
     name, alias: val("cAlias"), realName: val("cReal"), actor: val("cActor"), universe: val("cUniverse"),
     status: val("cStatus"), branch: $("cBranch").value, affiliations: split(val("cAff")), photo: val("cPhoto"),
     photos: [...new Set(val("cPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== val("cPhoto")),
-    variants: $("cVariantOf").value ? [$("cVariantOf").value] : [],
+    variants: links,
     summary: val("cSummary"), bio: val("cBio"), powers: split(val("cPowers")), equipment, story, relations, works, roles
   };
   if (obj.photo !== (prev?.photo || "")) { obj.photoManual = true; obj.photoAuto = false; }
-  const characters = id ? state.characters.map((c) => (c.id === id ? obj : c)) : [...state.characters, obj];
+  let characters = id ? state.characters.map((c) => (c.id === id ? obj : c)) : [...state.characters, obj];
+  // Scollegando una versione, togli il collegamento anche dalla sua scheda.
+  if (removed.length) characters = characters.map((x) => removed.includes(x.id) && (x.variants || []).includes(newId_)
+    ? { ...x, variants: x.variants.filter((v) => v !== newId_) } : x);
   saveState({ ...state, characters }, { reason: `personaggio "${name}"` });
   closeSheet();
   toast("Scheda salvata");
@@ -1616,6 +1696,10 @@ const ACTIONS = {
   "edit-char": (el) => editChar(el.dataset.id),
   "save-char": (el) => saveChar(el.dataset.id || null),
   "delete-char": (el) => deleteChar(el.dataset.id),
+  "editor-tab": (el) => setEditorTab(el.dataset.pane),
+  "new-variant": (el) => newVariant(el.dataset.id),
+  "link-variant": () => linkVariant(),
+  "unlink-variant": (el) => unlinkVariant(el.dataset.id),
   "rel-add": () => $("relRows").insertAdjacentHTML("beforeend", relRow()),
   "rel-remove": (el) => el.closest(".rel-row")?.remove(),
   "close-sheet": closeSheet,
@@ -1667,6 +1751,17 @@ $("sheetBackdrop").addEventListener("click", closeSheet);
 $("importFile").addEventListener("change", (e) => importBackup(e.target.files[0]));
 window.addEventListener("hashchange", () => sessionStorage.setItem("mn.nav", "1"));
 
+function filterWorkChecks() {
+  const q = normalize(val("cWorkFilter"));
+  const only = $("cOnlyChecked")?.checked;
+  document.querySelectorAll(".work-check").forEach((r) => {
+    r.hidden = (q && !r.dataset.label.includes(q)) || (only && !r.querySelector(".c-work").checked);
+  });
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id === "cOnlyChecked") filterWorkChecks();
+  if (e.target.classList?.contains("c-work") && $("cWorkCount")) $("cWorkCount").textContent = `${document.querySelectorAll(".c-work:checked").length} opere selezionate`;
+});
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 document.addEventListener("input", (e) => {
   const t = e.target;
@@ -1677,10 +1772,9 @@ document.addEventListener("input", (e) => {
   if (t.id === "topSearchInput") { ui.topIdx = -1; renderTopResults(); }
   else if (t.id === "charSearch") { ui.charQuery = t.value; $("charGrid").innerHTML = charGridHtml(); scrollMemory.delete("personaggi//"); }
   else if (t.id === "globalSearch") { ui.searchQuery = t.value; debouncedSearch(); }
-  else if (t.id === "cWorkFilter") {
-    const q = normalize(t.value);
-    document.querySelectorAll(".work-check").forEach((r) => { r.hidden = q && !r.dataset.label.includes(q); });
-  } else if (t.id === "mapSearch") { ui.mapSearch = t.value; debouncedMap(); }
+  else if (t.id === "cWorkFilter") filterWorkChecks();
+  else if (t.id === "cPhoto") $("cPhotoPreview").innerHTML = photoPreview([t.value.trim()]);
+  else if (t.id === "cPhotos") $("cPhotosPreview").innerHTML = photoPreview(t.value.split(/\s+/)); else if (t.id === "mapSearch") { ui.mapSearch = t.value; debouncedMap(); }
   else if (t.id === "eventSearch") { ui.eventQuery = t.value; debouncedSearch(); }
   else if (t.id === "eWorkFilter" || t.id === "eCharFilter") {
     const q = normalize(t.value);

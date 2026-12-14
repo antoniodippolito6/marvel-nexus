@@ -9,6 +9,13 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.9.0 — 14/12/2026
+- **Titoli in inglese** per tutti i film e le serie (Guardians of the Galaxy, The Incredible Hulk, Spider-Man: Into the Spider-Verse…), anche dentro stati e descrizioni. I titoli già cambiati a mano restano come sono.
+- **Nomi dei personaggi in inglese**, con l'italiano tra parentesi quando è diverso: Black Panther (Pantera Nera), Black Widow (Vedova Nera), Winter Soldier (Soldato d'Inverno), Vision (Visione)…
+- **Versioni separate per gli X-Men della Fox**: una scheda per ogni interprete (Beast: Kelsey Grammer, Nicholas Hoult e X-Men '97; Xavier: Patrick Stewart, James McAvoy, X-Men '97 e Terra-838; poi Magneto, Mystique, Jean Grey, Cyclops, Storm, Nightcrawler, Moira, Angel, Stryker, Sabretooth, Juggernaut, Colossus, Caliban, Trask). Collegati anche Spider-Man Noir (un Peter Parker) e il George Stacy di Raimi.
+- **Editor del personaggio rifatto**: sezioni a schede (Identità, Foto, Descrizione, Poteri, Storia, Relazioni, Apparizioni, Versioni), nome della persona e identità in due campi separati, anteprima delle foto, elenco degli universi già usati, "solo opere selezionate".
+- **Versioni**: dalla scheda (pulsante "+ Versione") o dall'editor si crea una nuova versione da zero già collegata, oppure si collega o scollega una scheda esistente.
+
 ## 2.8.0 — 14/12/2026
 - **Identità divise per versione**: come le persone, ogni identità ha una scheda per ogni versione, con le linguette per universo e interprete (Rhino: Terra-120703 · Paul Giamatti e Terra-688 · Alessandro Nivola; Spider-Man: una per ogni Peter e per Miles…). Foto e descrizione si scelgono per ogni versione.
 - L'universo dei film Sony (Venom, Morbius, Kraven, Madame Web) ora è **Terra-688**, il numero indicato in Across the Spider-Verse.

@@ -5,6 +5,7 @@ import { REVISION_V5 } from "./revision_v5.js";
 import { PROFILES, VARIANT_GROUPS } from "./profiles.js";
 import { CHRONO, EVENTS } from "./timeline.js";
 import { ADDITIONS } from "./aggiunte.js";
+import { TITLES_EN, NAMES_EN, SPLITS, SPLIT_GROUPS, englishText } from "./english.js";
 
 /* ---------------- Gruppi, fasi e colori ---------------- */
 export const SAGAS = {
@@ -50,8 +51,9 @@ const LEGACY_PHASEABLE = new Set(["infinity", "multiverse_mcu", "animation"]);
 // Versione dello schema dati su Firestore:
 // 2 = fasi MCU · 3 = revisione personaggi/legami · 4 = schede estese · 5 = uscite 2026 e schede per tutti
 // 6 = eventi chiave e ordine cronologico della storia · 7 = varianti con il nome dell'universo (Terra-616…)
-// 8 = universo Sony = Terra-688, correzioni (Jessica Drew Terra-404, Mac Gargan / Scorpione).
-export const SCHEMA_VERSION = 8;
+// 8 = universo Sony = Terra-688, correzioni (Jessica Drew Terra-404, Mac Gargan / Scorpione)
+// 9 = titoli e nomi in inglese, versioni separate dei personaggi Fox (english.js).
+export const SCHEMA_VERSION = 9;
 
 /* ---------------- Varianti e universi ---------------- */
 // Gruppi di varianti aggiunti dopo la 2.4 (si uniscono a VARIANT_GROUPS di profiles.js quando hanno un membro in comune).
@@ -88,7 +90,7 @@ function mergeGroups(groups) {
   }
   return out;
 }
-export const ALL_VARIANT_GROUPS = mergeGroups([...VARIANT_GROUPS, ...EXTRA_VARIANT_GROUPS]);
+export const ALL_VARIANT_GROUPS = mergeGroups([...VARIANT_GROUPS, ...EXTRA_VARIANT_GROUPS, ...SPLIT_GROUPS]);
 
 // Universi scritti in modo uniforme, all'italiana: "Terra-616", "Terra-10005"…
 const UNIVERSE_NAMES = {
@@ -148,7 +150,6 @@ const RAW_BY_ID = new Map(RAW_CHARACTERS.map((c) => [c.id, c]));
 const CHRONO_BY_ID = new Map(CHRONO.map(([id, year], i) => [id, { chrono: (i + 1) * 10, storyYear: year }]));
 const CATALOG_NODES = BASE_DATA.nodes.map((n) => ({ ...n, ...(CHRONO_BY_ID.get(n.id) || {}) }));
 export const CATALOG_EVENTS = EVENTS;
-export const INITIAL_DATA = { nodes: CATALOG_NODES, edges: BASE_DATA.edges, characters: CATALOG_CHARACTERS, events: EVENTS };
 export { CATALOG_PATCHES, PHASE_BY_ID, VARIANT_GROUPS };
 
 /**
@@ -467,6 +468,10 @@ export function migrate(state, version) {
     const r = computeFixesV8(next); next = r.next;
     if (r.changed) notes.push(`${r.changed} schede corrette`);
   }
+  if (version < 9) {
+    const r = computeEnglishV9(next); next = r.next;
+    notes.push(`titoli in inglese (${r.titles}), ${r.names} nomi, ${r.split} nuove versioni`);
+  }
   return { next, notes };
 }
 
@@ -643,13 +648,18 @@ export function computeVariantsV7(state) {
 // Personaggi in cui la seconda parte non è un'identità da eroe o villain:
 const MANTLE_SKIP = new Set(["c_kang", "c_mar_vell", "c_varra", "c_toussaint", "c_milo_morbius"]);
 // Stesse identità scritte in modi diversi, e parti del nome che non sono identità (null):
-const MANTLE_RENAME = { "Black Widow": "Vedova Nera", "Hawkeye": "Occhio di Falco", "Steven Grant": null, "Morph (X-Men '97)": "Morph" };
+const MANTLE_RENAME = {
+  "Vedova Nera": "Black Widow (Vedova Nera)", "Black Widow": "Black Widow (Vedova Nera)",
+  "Occhio di Falco": "Hawkeye (Occhio di Falco)", "Hawkeye": "Hawkeye (Occhio di Falco)",
+  "Steven Grant": null, "Morph (X-Men '97)": "Morph"
+};
 // Chi ha indossato un'identità anche se il suo nome non la riporta:
 const MANTLE_EXTRA = {
   "Falcon": ["c_sam"], "Wasp": ["c_janet"], "Ant-Man": ["c_hank_pym"], "Black Panther": ["c_tchaka"],
   "Captain America": ["c_john_walker"], "Doctor Strange": ["c_supreme_strange", "c_illuminati_strange", "c_sinister_strange"]
 };
-export const mantleSlug = (name) => normalize(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+// Lo slug usa solo la parte inglese: "Black Panther (Pantera Nera)" -> "black-panther".
+export const mantleSlug = (name) => normalize(String(name || "").replace(/\s*\([^)]*\)\s*$/, "")).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** Nomi delle identità di un personaggio (vuoto se è solo una persona o solo un'identità). */
 export function mantleNamesOf(c) {
@@ -698,3 +708,72 @@ export function computeFixesV8(state) {
   });
   return { next: { ...state, characters }, changed };
 }
+
+/* ---------------- Migrazione 9: titoli e nomi in inglese, versioni separate ---------------- */
+function englishChar(c) {
+  return {
+    ...c,
+    status: englishText(c.status), summary: englishText(c.summary), bio: englishText(c.bio), alias: englishText(c.alias),
+    affiliations: Array.isArray(c.affiliations) ? c.affiliations.map(englishText) : c.affiliations,
+    story: Array.isArray(c.story) ? c.story.map((st) => ({ ...st, title: englishText(st.title), text: englishText(st.text) })) : c.story,
+    equipment: Array.isArray(c.equipment) ? c.equipment.map((e) => ({ ...e, note: englishText(e.note) })) : c.equipment
+  };
+}
+function applySplits(characters) {
+  const list = characters.map((c) => ({ ...c, works: [...(c.works || [])], roles: { ...(c.roles || {}) } }));
+  const byId = new Map(list.map((c) => [c.id, c]));
+  let created = 0;
+  for (const sp of SPLITS) {
+    const from = byId.get(sp.from);
+    if (!from || byId.has(sp.to.id)) continue;
+    const move = sp.move.filter((w) => from.works.includes(w));
+    const copy = (sp.copy || []).filter((w) => from.works.includes(w));
+    if (!move.length && !copy.length) continue;
+    const works = [...move, ...copy];
+    const fresh = {
+      name: from.name, alias: from.alias, realName: from.realName, universe: from.universe, branch: from.branch,
+      affiliations: from.affiliations || [], powers: from.powers || [], equipment: from.equipment || [],
+      relations: from.relations || [], photo: "", photos: [], bio: "", story: [],
+      ...sp.to,
+      works,
+      roles: Object.fromEntries(works.map((w) => [w, sp.roles?.[w] || from.roles[w] || ""]).filter(([, r]) => r))
+    };
+    from.works = from.works.filter((w) => !move.includes(w));
+    for (const w of move) delete from.roles[w];
+    for (const [w, r] of Object.entries(sp.fromRoles || {})) if (from.works.includes(w)) from.roles[w] = r;
+    if (sp.actorFrom && from.actor === sp.actorFrom) from.actor = sp.actorTo;
+    if (sp.statusFrom && from.status === sp.statusFrom) from.status = sp.statusTo;
+    list.push(fresh); byId.set(fresh.id, fresh); created++;
+  }
+  return { list, created };
+}
+export function computeEnglishV9(state) {
+  let titles = 0, names = 0;
+  const nodes = state.nodes.map((n) => {
+    const t = TITLES_EN[n.id];
+    const label = t && n.label === t[0] ? (titles++, t[1]) : n.label;
+    return { ...n, label, notes: englishText(n.notes) };
+  });
+  const slugMap = new Map();
+  const renamed = state.characters.map((c) => {
+    const r = NAMES_EN[c.id];
+    if (!r || c.name !== r[0]) return englishChar(c);
+    names++;
+    const oldSubs = r[0].split(" / ").slice(1), newSubs = r[1].split(" / ").slice(1);
+    oldSubs.forEach((o, i) => { if (newSubs[i] && mantleSlug(o) !== mantleSlug(newSubs[i])) slugMap.set(mantleSlug(o), mantleSlug(newSubs[i])); });
+    return englishChar({ ...c, name: r[1] });
+  });
+  const { list: characters, created } = applySplits(renamed);
+  const events = (state.events || []).map((e) => ({ ...e, summary: englishText(e.summary), consequences: englishText(e.consequences), when: englishText(e.when) }));
+  const edges = (state.edges || []).map((e) => ({ ...e, label: englishText(e.label) }));
+  // Foto e descrizioni delle identità salvate con il vecchio nome italiano.
+  const mantles = (state.mantles || []).map((m) => {
+    const [slug, who] = String(m.id).split("@");
+    const to = slugMap.get(slug);
+    return to ? { ...m, id: who ? `${to}@${who}` : to } : m;
+  });
+  return { next: { ...state, nodes, edges, characters, events, mantles }, titles, names, split: created };
+}
+
+// Il catalogo di partenza è già in inglese e con le versioni separate (stessa trasformazione della migrazione 9).
+export const INITIAL_DATA = computeEnglishV9({ nodes: CATALOG_NODES, edges: BASE_DATA.edges, characters: CATALOG_CHARACTERS, events: EVENTS, mantles: [] }).next;
