@@ -70,7 +70,19 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
   summary, powers: [], equipment: [{ name, note }], story: [{ phase, title, text }], relations: [{ id, role, kind }], variants? }`
   - `kind`: `family` | `love` | `ally` | `rival` | `enemy`. Le varianti dello stesso personaggio in altri universi sono
     personaggi separati (es. Peter Parker MCU / Raimi / Webb) collegati in `VARIANT_GROUPS`.
-  - Le foto sono quelle dell'attore (TMDB); `photoManual: true` = scelta a mano, non va mai sostituita.
+  - `universe`: sempre all'italiana, `Terra-616`, `Terra-10005` (X-Men Fox/Deadpool), `Terra-92131` (X-Men '97), `Terra-96283`
+    (Raimi), `Terra-120703` (The Amazing Spider-Man), `Terra-1610`, `Terra-828` (Fantastici Quattro), `Universo Sony`, `Universo animato`…
+  - Le foto sono quelle dell'attore (TMDB): `photo` è la principale, `photos: [url…]` le altre della galleria;
+    `photoManual: true` = scelta a mano, non va mai sostituita.
+  - **Varianti**: lo stesso personaggio in universi diversi = schede separate unite in un gruppo. I gruppi sono in
+    `VARIANT_GROUPS` (profiles.js) ed `EXTRA_VARIANT_GROUPS` (data.js); il primo id è la versione mostrata nell'elenco.
+    Un personaggio nuovo si aggiunge a un gruppo con il campo `variants: ["c_id_di_una_variante"]`.
+    Il nome di una variante NON contiene precisazioni tra parentesi ("(Raimi)", "(Earth-838)"): la distingue l'universo.
+  - **Identità** (Spider-Man, Iron Man…): derivano dalla parte del nome dopo « / » ("Peter Parker / Spider-Man").
+    Nell'elenco persona e identità sono voci separate (`#/personaggio/<id>` e `#/identita/<slug>`).
+    Eccezioni e unioni (Hawkeye = Occhio di Falco, Sam Wilson anche Falcon, Hank Pym anche Ant-Man…) sono in
+    `MANTLE_SKIP`, `MANTLE_RENAME`, `MANTLE_EXTRA` in data.js. Foto e descrizione di un'identità stanno nel catalogo
+    in `mantles: [{ id: slug, photo, photos, summary }]`.
 - **Evento**: `{ id: "ev_...", name, when, order, summary, consequences, works: [...], characters: [...] }`
   - `order` < 300 = MCU in ordine cronologico; ≥ 300 = altri universi.
 
@@ -120,6 +132,9 @@ Non mettere nel repository chiavi, password o backup dei dati (vedi .gitignore).
 
 ## 9. Stato e idee
 - Fatto: fasi e saghe, revisione personaggi, design minimale, eventi, ordine della storia, anti-spoiler, immagini TMDB
-  (sempre sostituibili a mano), mappa per personaggio, condivisione con amici in sola lettura, file delle aggiunte.
+  (sempre sostituibili a mano), mappa per personaggio, condivisione con amici in sola lettura, file delle aggiunte,
+  varianti unite per universo, galleria di foto, mappa con selezione, 519 personaggi (2.5.0).
+- Anti-spoiler: un evento si sblocca con la sua prima opera (`works[0]`); un personaggio con le opere in cui è
+  Protagonista o Comprimario. Tienine conto quando scrivi `works` di un evento e i `roles`.
 - Proposte rimandate da Antonio (non farle senza che lo chieda): importazione automatica di una nuova opera da TMDB
   (cast → personaggi, collegamenti suggeriti) e lista "In arrivo" delle prossime uscite Marvel.

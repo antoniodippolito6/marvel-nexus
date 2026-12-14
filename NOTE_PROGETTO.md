@@ -101,3 +101,16 @@ _backup_originale/     versione precedente al refactoring (dicembre 2026)
 - Nuovi contenuti: blocchi in `public/js/aggiunte.js`, applicati dal proprietario all'apertura (`applyAdditions` in data.js,
   id dei blocchi salvati in `appliedAdditions` nel catalogo).
 - Controllo: `node tools/verifica-dati.mjs` (anche `--opere`, `--personaggi testo`, `--eventi`).
+
+## 14. Varianti per universo, galleria, mappa (schemaVersion 7, app 2.5.0)
+- Migrazione 7 (`computeVariantsV7` in data.js): universi uniformati (Terra-…) e nomi delle varianti senza parentesi,
+  solo se ancora uguali al catalogo originale.
+- Gruppi di varianti: `VARIANT_GROUPS` (profiles.js) + `EXTRA_VARIANT_GROUPS` (data.js) + campo `variants` dei personaggi;
+  `variantGroups()` li unisce. Elenco = una voce per gruppo; scheda = linguette per universo.
+- Personaggi: campo `photos` (altre foto) oltre a `photo`.
+- Mappa (graph.js): linee senza etichette; `select(id)` evidenzia opera e collegamenti, `#mapCard` mostra la scheda.
+- Blocco `2026-12-personaggi-mancanti` in aggiunte.js: 193 personaggi.
+
+## 15. Persone e identità (app 2.6.0)
+- `buildMantles()` in data.js ricava le identità dai nomi "Persona / Identità"; regole speciali in MANTLE_SKIP/RENAME/EXTRA.
+- Pagina `#/identita/<slug>`: chi l'ha indossata e apparizioni. Dati modificabili nel campo `mantles` del catalogo.

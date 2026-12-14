@@ -49,16 +49,118 @@ const LEGACY_PHASEABLE = new Set(["infinity", "multiverse_mcu", "animation"]);
 
 // Versione dello schema dati su Firestore:
 // 2 = fasi MCU · 3 = revisione personaggi/legami · 4 = schede estese · 5 = uscite 2026 e schede per tutti
-// 6 = eventi chiave e ordine cronologico della storia.
-export const SCHEMA_VERSION = 6;
+// 6 = eventi chiave e ordine cronologico della storia · 7 = varianti con il nome dell'universo (Terra-616…).
+export const SCHEMA_VERSION = 7;
+
+/* ---------------- Varianti e universi ---------------- */
+// Gruppi di varianti aggiunti dopo la 2.4 (si uniscono a VARIANT_GROUPS di profiles.js quando hanno un membro in comune).
+// Il primo id di ogni gruppo è la versione "principale", quella mostrata nell'elenco dei personaggi.
+const EXTRA_VARIANT_GROUPS = [
+  ["c_peter_mcu", "c_peter_1610"],
+  ["c_miles", "c_miles_42"],
+  ["c_may_mcu", "c_may_tasm", "c_may_1610"],
+  ["c_ben_raimi", "c_ben_tasm", "c_ben_sony"],
+  ["c_jjj_mcu", "c_jjj_raimi"],
+  ["c_betty_brant_mcu", "c_betty_brant_raimi"],
+  ["c_flash_mcu", "c_flash_tasm"],
+  ["c_gwen_tasm", "c_gwen_raimi"],
+  ["c_green_goblin_raimi", "c_norman_tasm"],
+  ["c_harry_raimi", "c_harry_yfnsp"],
+  ["c_doc_ock_raimi", "c_olivia_octavius", "c_otto_yfnsp"],
+  ["c_rhino_tasm", "c_rhino_kraven"],
+  ["c_george_stacy", "c_george_stacy_65"],
+  ["c_gambit_dp3", "c_gambit_wolv"],
+  ["c_bishop_xm97", "c_bishop_fox"],
+  ["c_jubilee_xm97", "c_jubilee_fox"],
+  ["c_xavier", "c_xavier_xm97"],
+  ["c_cable_fox", "c_cable_xm97"],
+  ["c_loki", "c_classic_loki", "c_kid_loki", "c_boastful_loki", "c_alligator_loki"]
+];
+function mergeGroups(groups) {
+  const out = [];
+  for (const g of groups) {
+    const hit = out.find((o) => g.some((id) => o.includes(id)));
+    if (hit) g.forEach((id) => { if (!hit.includes(id)) hit.push(id); });
+    else out.push([...g]);
+  }
+  return out;
+}
+export const ALL_VARIANT_GROUPS = mergeGroups([...VARIANT_GROUPS, ...EXTRA_VARIANT_GROUPS]);
+
+// Universi scritti in modo uniforme, all'italiana: "Terra-616", "Terra-10005"…
+const UNIVERSE_NAMES = {
+  "Earth-199999": "Terra-616",
+  "Earth-199999 → universo Sony": "Terra-616 → Universo Sony",
+  "Fox X-Men Universe": "Terra-10005",
+  "Fox X-Men Universe / Il Vuoto": "Terra-10005 / Il Vuoto",
+  "Fox X-Men / Earth-10005": "Terra-10005",
+  "Universo Fox / Il Vuoto": "Terra-10005 / Il Vuoto",
+  "Il Vuoto (Deadpool & Wolverine)": "Il Vuoto",
+  "Il Vuoto (Void)": "Il Vuoto",
+  "Universo Blade / Il Vuoto": "Il Vuoto",
+  "Futuro alternativo / Earth-10005": "Terra-10005 (futuro)",
+  "X-Men '97": "Terra-92131",
+  "Futuro distopico / X-Men '97": "Terra-92131 (futuro)",
+  "Universo alternativo animato": "Universo animato",
+  "Universo alternativo (What If...?)": "What If…?",
+  "Universo alternativo senza Avengers": "What If…?",
+  "Linea temporale Mohawk / What If...?": "What If…?",
+  "Earth-82111 (What If...?)": "Terra-82111",
+  "Earth-616B (Spider-Verse)": "Terra-616B",
+  "Earth-50101 (Mumbattan)": "Terra-50101",
+  "Fantastici Quattro (MCU)": "Terra-828",
+  "Sony Spider-Verse": "Universo Sony",
+  "Earth-616 (Hex di Westview)": "Terra-616 (Westview)",
+  "Universo corrotto dal Darkhold": "Universo distrutto (Darkhold)",
+  "Linea temporale alternativa / Loki": "Linea temporale alternativa",
+  "Multiverso / Vuoto": "Il Vuoto",
+  "Multiverso / Regno Quantico": "Regno Quantico",
+  "TVA (Time Variance Authority)": "TVA",
+  "TVA / Linea temporale": "TVA"
+};
+export function normalizeUniverse(u) {
+  const raw = String(u || "").trim();
+  if (UNIVERSE_NAMES[raw]) return UNIVERSE_NAMES[raw];
+  return raw.replace(/\bEarth-/g, "Terra-");
+}
+/** Nome senza le precisazioni tra parentesi usate per distinguere le varianti ("(Raimi)", "(Earth-838)"…). */
+export function cleanVariantName(name) {
+  return String(name || "")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace("Peter Parker / The Amazing Spider-Man", "Peter Parker / Spider-Man")
+    .trim();
+}
 
 /* ---------------- Catalogo con schede estese ---------------- */
-export const CATALOG_CHARACTERS = BASE_DATA.characters.map((c) => ({ ...c, ...(PROFILES[c.id] || {}) }));
+const RAW_CHARACTERS = BASE_DATA.characters.map((c) => ({ ...c, ...(PROFILES[c.id] || {}) }));
+const GROUPED_IDS = new Set(ALL_VARIANT_GROUPS.flat());
+const tidyCharacter = (c) => ({
+  ...c,
+  universe: normalizeUniverse(c.universe),
+  name: GROUPED_IDS.has(c.id) ? cleanVariantName(c.name) : c.name
+});
+export const CATALOG_CHARACTERS = RAW_CHARACTERS.map(tidyCharacter);
+const RAW_BY_ID = new Map(RAW_CHARACTERS.map((c) => [c.id, c]));
 const CHRONO_BY_ID = new Map(CHRONO.map(([id, year], i) => [id, { chrono: (i + 1) * 10, storyYear: year }]));
 const CATALOG_NODES = BASE_DATA.nodes.map((n) => ({ ...n, ...(CHRONO_BY_ID.get(n.id) || {}) }));
 export const CATALOG_EVENTS = EVENTS;
 export const INITIAL_DATA = { nodes: CATALOG_NODES, edges: BASE_DATA.edges, characters: CATALOG_CHARACTERS, events: EVENTS };
 export { CATALOG_PATCHES, PHASE_BY_ID, VARIANT_GROUPS };
+
+/**
+ * Gruppi di varianti presenti nei dati: id -> elenco ordinato degli id del gruppo (il primo è il principale).
+ * Unisce i gruppi del catalogo e le scelte fatte nell'editor (campo "variants").
+ */
+export function variantGroups(characters) {
+  const exists = new Set(characters.map((c) => c.id));
+  const groups = mergeGroups([
+    ...ALL_VARIANT_GROUPS,
+    ...characters.filter((c) => Array.isArray(c.variants) && c.variants.length).map((c) => [...c.variants, c.id])
+  ]).map((g) => g.filter((id) => exists.has(id))).filter((g) => g.length > 1);
+  const map = new Map();
+  for (const g of groups) for (const id of g) map.set(id, g);
+  return map;
+}
 
 /* ---------------- Utilità ---------------- */
 const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -110,7 +212,8 @@ export function plainState(s) {
     events: Array.isArray(s.events) ? s.events : [],
     watched: s.watched && typeof s.watched === "object" ? s.watched : {},
     settings: s.settings && typeof s.settings === "object" ? s.settings : {},
-    appliedAdditions: Array.isArray(s.appliedAdditions) ? s.appliedAdditions : []
+    appliedAdditions: Array.isArray(s.appliedAdditions) ? s.appliedAdditions : [],
+    mantles: Array.isArray(s.mantles) ? s.mantles : []
   };
 }
 
@@ -124,12 +227,9 @@ export const cloneState = (s) => JSON.parse(JSON.stringify(plainState(s)));
 
 /** Varianti di un personaggio: gruppi del catalogo + eventuali scelte dell'utente. */
 export function variantsOf(char, characters) {
-  const ids = new Set(char.variants || []);
-  for (const g of VARIANT_GROUPS) if (g.includes(char.id)) g.forEach((i) => ids.add(i));
-  for (const c of characters) if ((c.variants || []).includes(char.id)) ids.add(c.id);
-  ids.delete(char.id);
+  const g = variantGroups(characters).get(char.id) || [];
   const byId = new Map(characters.map((c) => [c.id, c]));
-  return [...ids].map((i) => byId.get(i)).filter(Boolean);
+  return g.filter((i) => i !== char.id).map((i) => byId.get(i)).filter(Boolean);
 }
 
 /* ---------------- Migrazioni dei dati cloud ---------------- */
@@ -355,6 +455,10 @@ export function migrate(state, version) {
     const r = computeTimelineV6(next); next = r.next;
     if (r.events) notes.push(`${r.events} eventi chiave`);
   }
+  if (version < 7) {
+    const r = computeVariantsV7(next); next = r.next;
+    if (r.changed) notes.push(`${r.changed} schede con l'universo aggiornato`);
+  }
   return { next, notes };
 }
 
@@ -409,7 +513,8 @@ export function validateImported(obj) {
     events: Array.isArray(obj.events) ? obj.events.filter((e) => e && e.id && e.name) : [],
     watched: obj.watched && typeof obj.watched === "object" ? obj.watched : {},
     settings: obj.settings && typeof obj.settings === "object" ? obj.settings : {},
-    appliedAdditions: Array.isArray(obj.appliedAdditions) ? obj.appliedAdditions : []
+    appliedAdditions: Array.isArray(obj.appliedAdditions) ? obj.appliedAdditions : [],
+    mantles: Array.isArray(obj.mantles) ? obj.mantles.filter((m) => m && m.id) : []
   };
 }
 
@@ -507,4 +612,62 @@ export function applyAdditions(state, list = ADDITIONS) {
     stats.blocks++;
   }
   return { next, stats, missing };
+}
+
+/* ---------------- Migrazione 7: varianti chiamate con il loro universo ---------------- */
+// Cambia nome e universo solo se sono ancora quelli originali del catalogo: le modifiche fatte a mano restano.
+export function computeVariantsV7(state) {
+  let changed = 0;
+  const characters = state.characters.map((c) => {
+    const raw = RAW_BY_ID.get(c.id);
+    if (!raw) return c;
+    const out = { ...c };
+    if (c.universe === raw.universe && normalizeUniverse(raw.universe) !== raw.universe) out.universe = normalizeUniverse(raw.universe);
+    if (GROUPED_IDS.has(c.id) && c.name === raw.name && cleanVariantName(raw.name) !== raw.name) out.name = cleanVariantName(raw.name);
+    if (out.universe !== c.universe || out.name !== c.name) changed++;
+    return out;
+  });
+  return { next: { ...state, characters }, changed };
+}
+
+/* ---------------- Identità da eroe o villain (Spider-Man, Iron Man…) ---------------- */
+// Nascono dalla seconda parte del nome: "Peter Parker / Spider-Man" -> la persona Peter Parker e l'identità Spider-Man.
+// Personaggi in cui la seconda parte non è un'identità da eroe o villain:
+const MANTLE_SKIP = new Set(["c_kang", "c_mar_vell", "c_varra", "c_toussaint", "c_milo_morbius"]);
+// Stesse identità scritte in modi diversi, e parti del nome che non sono identità (null):
+const MANTLE_RENAME = { "Black Widow": "Vedova Nera", "Hawkeye": "Occhio di Falco", "Steven Grant": null, "Morph (X-Men '97)": "Morph" };
+// Chi ha indossato un'identità anche se il suo nome non la riporta:
+const MANTLE_EXTRA = {
+  "Falcon": ["c_sam"], "Wasp": ["c_janet"], "Ant-Man": ["c_hank_pym"], "Black Panther": ["c_tchaka"],
+  "Captain America": ["c_john_walker"], "Doctor Strange": ["c_supreme_strange", "c_illuminati_strange", "c_sinister_strange"]
+};
+export const mantleSlug = (name) => normalize(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+/** Nomi delle identità di un personaggio (vuoto se è solo una persona o solo un'identità). */
+export function mantleNamesOf(c) {
+  if (!c || MANTLE_SKIP.has(c.id)) return [];
+  return String(c.name || "").split(" / ").slice(1).map((x) => x.trim())
+    .map((x) => (x in MANTLE_RENAME ? MANTLE_RENAME[x] : x)).filter(Boolean);
+}
+
+/** Tutte le identità: slug -> { id, name, wearers: [id personaggio] } e personaggio -> [slug]. */
+export function buildMantles(characters) {
+  const bySlug = new Map();
+  const byChar = new Map();
+  const add = (name, cid) => {
+    const id = mantleSlug(name);
+    if (!id) return;
+    if (!bySlug.has(id)) bySlug.set(id, { id, name, wearers: [] });
+    const m = bySlug.get(id);
+    if (!m.wearers.includes(cid)) m.wearers.push(cid);
+    if (!byChar.has(cid)) byChar.set(cid, []);
+    if (!byChar.get(cid).includes(id)) byChar.get(cid).push(id);
+  };
+  for (const c of characters) for (const name of mantleNamesOf(c)) add(name, c.id);
+  const exists = new Set(characters.map((c) => c.id));
+  for (const [name, ids] of Object.entries(MANTLE_EXTRA)) {
+    if (!bySlug.has(mantleSlug(name))) continue;
+    for (const cid of ids) if (exists.has(cid)) add(name, cid);
+  }
+  return { bySlug, byChar };
 }

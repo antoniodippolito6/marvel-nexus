@@ -9,6 +9,21 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.6.0 — 14/12/2026
+- **Persone e identità separate**: nell'elenco dei personaggi "Peter Parker" e "Spider-Man", "Tony Stark" e "Iron Man" sono due voci diverse.
+  - Nella scheda della persona c'è l'identità in cui si trasforma (link).
+  - Nella scheda dell'identità c'è chi l'ha indossata, con universo e interprete (Spider-Man: i Peter Parker di ogni universo, Miles Morales, Peter B. Parker; Captain America: Steve Rogers, Sam Wilson, John Walker…), e tutte le apparizioni con chi c'era sotto la maschera.
+  - Ogni identità può avere le sue foto (es. il costume) e una descrizione, dalla matita.
+- Tolto dall'editor del personaggio il pulsante per cercare le foto su TMDB: le foto si inseriscono con i link.
+
+## 2.5.0 — 14/12/2026
+- **Varianti unite**: ogni personaggio compare una volta sola nell'elenco; nella sua scheda c'è una linguetta per ogni versione, chiamata con il suo universo (Terra-616, Terra-96283, Terra-10005…) e l'interprete. Basta nomi come "(Raimi)" o "(Tom Holland)".
+- Universi scritti in modo uniforme (Terra-616 al posto di Earth-199999, Terra-10005 per gli X-Men della Fox, Terra-92131 per X-Men '97…). I nomi e gli universi modificati a mano non vengono toccati.
+- **Più foto per personaggio**: galleria nella scheda; nell'editor un elenco di link e la ricerca TMDB che propone più ritratti. Nell'editor si può anche indicare "Variante di".
+- **193 nuovi personaggi** con scheda: comprimari dei film, serie Netflix, Agents of S.H.I.E.L.D., Agent Carter, Inhumans, Ms. Marvel, Echo, Agatha, Sony e Spider-Verse, X-Men; nuove varianti (zio Ben, J. Jonah Jameson, Betty Brant, Flash Thompson, Peter di Terra-1610, Loki del Vuoto…).
+- **Anti-spoiler corretto**: un evento si sblocca quando hai visto l'opera in cui accade; per i personaggi contano le opere da protagonista o comprimario (non cameo e varianti).
+- **Mappa più pulita**: niente legenda, copertine più piccole, linee senza scritte. Toccando un'opera si evidenziano i suoi collegamenti con le scritte, la vista si avvicina e compare una scheda con le opere collegate e il pulsante per aprirla.
+
 ## 2.4.2 — 12/12/2026
 - Corretto: sul telefono la scheda del personaggio usciva dal bordo destro dello schermo.
 - README in inglese con screenshot per la pagina GitHub del progetto.

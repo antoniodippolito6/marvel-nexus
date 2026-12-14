@@ -38,11 +38,13 @@ how titles connect, in which order the story actually happens and what I still h
   (Spider-Verse, X-Men, Defenders, S.H.I.E.L.D., animation), with plots and connections between titles.
 - **Release order or story order**: switch between the order the titles came out and the order the events happen,
   with the in-universe year. "Up next" follows the chosen order.
-- **326 character ID cards**: real name, status, actor, affiliations, powers, equipment, story by phase,
-  relationships, variants from other universes and every appearance with its role.
+- **500+ character ID cards**: real name, status, actor, affiliations, powers, equipment, story by phase,
+  relationships, a photo gallery and every appearance with its role. Variants of the same character from other
+  universes (Earth-616, Earth-96283, Earth-1610…) live in a single card, one tab per universe.
 - **Key events** (the Battle of New York, the Snap, the Blip, the Incursions…) with what happens, consequences,
   works and characters involved.
-- **Interactive map** of how titles connect, filterable by phase, and focusable on a single character.
+- **Interactive map** of how titles connect, filterable by phase and focusable on a single character:
+  tap a title to highlight its connections and see why they are linked.
 - **Watched tracking** with progress, per account.
 - **Anti-spoiler mode**: plots, statuses and events from works you haven't seen stay blurred until you tap them.
 - **Automatic posters and actor photos** from TMDB, filling only empty fields — anything set by hand is never replaced.

@@ -60,3 +60,13 @@ export async function findPhoto(key, char) {
   const hit = results.find((r) => r.profile_path && r.known_for_department === "Acting") || results.find((r) => r.profile_path);
   return hit ? { url: IMG_PROFILE + hit.profile_path, tmdbId: `person/${hit.id}` } : null;
 }
+
+/** Più foto dello stesso interprete (ritratti dal profilo TMDB), la principale per prima. */
+export async function findPhotos(key, char, max = 8) {
+  const first = await findPhoto(key, char);
+  if (!first) return [];
+  const id = first.tmdbId.split("/")[1];
+  const data = await call(key, `/person/${id}/images`);
+  const urls = (data.profiles || []).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).map((p) => IMG_PROFILE + p.file_path);
+  return [...new Set([first.url, ...urls])].slice(0, max);
+}

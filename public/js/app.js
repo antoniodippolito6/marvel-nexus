@@ -6,10 +6,10 @@ import {
 import {
   BRANCHES, BRANCH_GROUPS, SAGAS, MCU_ORDER, WORK_TYPES, ROLE_OPTIONS, REL_KINDS, DEFAULT_BRANCH, SCHEMA_VERSION,
   INITIAL_DATA, esc, isHttpUrl, compareIt, newId, branchStyle, branchLabel, isPhase, macroGroup, yearOf, titleOf,
-  sortWorks, sortByStory, plainState, cloneState, variantsOf, migrate, computeCatalogMerge, validateImported, normalize,
+  sortWorks, sortByStory, plainState, cloneState, variantsOf, variantGroups, buildMantles, migrate, computeCatalogMerge, validateImported, normalize,
   pendingAdditions, applyAdditions
 } from "./data.js";
-import { initGraph, updateGraph, relayout, focusNode } from "./graph.js";
+import { initGraph, updateGraph, relayout, focusNode, select as selectNode, linksOf } from "./graph.js";
 import { findPoster, findPhoto, actorName } from "./tmdb.js";
 
 /* =========================================================
@@ -33,7 +33,7 @@ const OWNER_ACTIONS = new Set([
   "new-char", "new-char-for-work", "edit-char", "save-char", "delete-char",
   "new-event", "edit-event", "save-event", "delete-event",
   "tmdb-save-key", "tmdb-run", "tmdb-work", "tmdb-char",
-  "import", "integrate", "restore-local", "access-add", "access-remove"
+  "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle", "save-mantle"
 ]);
 
 const ui = {
@@ -44,6 +44,7 @@ const ui = {
   mapFilter: "all",
   mapSearch: "",
   mapChar: null,
+  photoPick: {},
   eventQuery: "",
   revealed: new Set()      // spoiler mostrati in questa sessione
 };
@@ -111,6 +112,7 @@ function catalogPayload(s) {
   return {
     nodes: s.nodes, edges: s.edges, characters: s.characters, events: s.events, settings,
     appliedAdditions: s.appliedAdditions || [],
+    mantles: s.mantles || [],
     schemaVersion: SCHEMA_VERSION,
     updatedAt: serverTimestamp(),
     updatedBy: currentUser?.email || null
@@ -197,6 +199,67 @@ const I = {
 /* =========================================================
    Componenti di interfaccia
    ========================================================= */
+/** Tutte le foto di un personaggio: la principale e poi le altre, senza doppioni. */
+const photosOf = (c) => [...new Set([c.photo, ...(Array.isArray(c.photos) ? c.photos : [])].map((u) => String(u || "").trim()).filter(isHttpUrl))];
+
+/* ---- Varianti: un personaggio, più universi ---- */
+let groupsMemo = { chars: null, map: new Map() };
+function groupOf(c) {
+  if (groupsMemo.chars !== state.characters) groupsMemo = { chars: state.characters, map: variantGroups(state.characters) };
+  return groupsMemo.map.get(c.id) || null;
+}
+const isVariant = (c) => Boolean(groupOf(c));
+const primaryOf = (c) => { const g = groupOf(c); return g ? char(g[0]) || c : c; };
+// Etichetta di una variante: l'universo, e sotto l'interprete (o il nome, se cambia) per distinguere quelle dello stesso universo.
+function variantLabel(c, group) {
+  const members = group.map(char).filter(Boolean);
+  const twin = members.some((o) => o.id !== c.id && o.universe === c.universe && (o.actor || "") === (c.actor || ""));
+  const second = c.actor && !twin ? c.actor : splitName(c).main;
+  return { universe: c.universe || "Universo ignoto", second };
+}
+
+/* ---- Identità da eroe o villain: Spider-Man, Iron Man… e chi le indossa ---- */
+let mantleMemo = { chars: null, data: { bySlug: new Map(), byChar: new Map() } };
+function mantles() {
+  if (mantleMemo.chars !== state.characters) mantleMemo = { chars: state.characters, data: buildMantles(state.characters) };
+  return mantleMemo.data;
+}
+const mantleById = (id) => mantles().bySlug.get(id) || null;
+const mantlesOfChar = (c) => (mantles().byChar.get(c.id) || []).map(mantleById).filter(Boolean);
+const mantleExtra = (id) => state.mantles.find((m) => m.id === id) || { id };
+const firstYear = (c) => Math.min(9999, ...(c.works || []).map(work).filter(Boolean).map(yearOf));
+const wearersOf = (m) => m.wearers.map(char).filter(Boolean).sort((a, b) => (firstYear(a) - firstYear(b)) || compareIt(a.name, b.name));
+function mantleLinks(c) {
+  const ms = mantlesOfChar(c);
+  return ms.map((m) => `<a href="#/identita/${esc(m.id)}">${esc(m.name)}</a>`).join(" · ");
+}
+function mantleCard(m) {
+  const ws = wearersOf(m);
+  const names = [...new Set(ws.map((c) => splitName(c).main))];
+  const sub = names.length > 2 ? `${names.slice(0, 2).join(", ")} e altri ${names.length - 2}` : names.join(" e ");
+  const photo = photosOf(mantleExtra(m.id))[0];
+  const tint = branchStyle(ws[0]?.branch).color;
+  return `
+    <a class="char-card mantle-card" href="#/identita/${esc(m.id)}">
+      ${photo ? `<img class="avatar" src="${esc(photo)}" alt="" loading="lazy">` : `<span class="avatar avatar-mono avatar-mantle" style="--tint:${tint}">${esc(initials(m.name))}</span>`}
+      <span class="char-card-text">
+        <span class="char-card-name">${esc(m.name)}</span>
+        <span class="char-card-sub">${esc(sub)}</span>
+      </span>
+    </a>`;
+}
+/** Foto grande con galleria (personaggi e identità). */
+function heroGallery(key, gallery, tint, label) {
+  const shown = gallery.includes(ui.photoPick[key]) ? ui.photoPick[key] : gallery[0];
+  if (!shown) return `<div class="char-hero-photo char-hero-mono" style="--tint:${tint}"><span>${esc(initials(label))}</span></div>`;
+  return `<div class="char-gallery">
+      <img class="char-hero-photo" src="${esc(shown)}" alt="${esc(label)}">
+      ${gallery.length > 1 ? `<div class="gallery-strip scroll-x" role="group" aria-label="Foto">${gallery.map((u, i) => `
+        <button class="gallery-thumb ${u === shown ? "is-active" : ""}" data-action="photo-pick" data-id="${esc(key)}" data-url="${esc(u)}" aria-label="Foto ${i + 1}">
+          <img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
+    </div>`;
+}
+
 function splitName(c) {
   const [main, ...rest] = String(c.name || "").split(" / ");
   return { main: main.trim(), sub: rest.join(" / ").trim() };
@@ -228,8 +291,11 @@ function workCard(w) {
       ${seenToggle(w.id)}
     </article>`;
 }
-function charCard(c, subtitle) {
+function charCard(c, subtitle, { group = false } = {}) {
   const n = splitName(c);
+  const g = group ? groupOf(c) : null;
+  if (subtitle === undefined && isVariant(c) && !group) subtitle = [n.sub, c.universe].filter(Boolean).join(" · ");
+  if (g) subtitle = `${n.sub ? n.sub + " · " : ""}${g.length} versioni`;
   return `
     <a class="char-card" href="#/personaggio/${esc(c.id)}">
       ${avatar(c)}
@@ -246,6 +312,17 @@ const pill = (t, color) => `<span class="pill" ${color ? `style="--tint:${color}
 
 /* ---- Anti-spoiler ---- */
 const unseenIn = (ids) => (ids || []).some((id) => work(id) && !isSeen(id));
+// Un evento si sblocca quando hai visto l'opera in cui accade (la prima dell'elenco), non tutte quelle che lo citano.
+const eventHidden = (e) => {
+  const main = (e.works || []).find((id) => work(id));
+  return Boolean(main) && !isSeen(main);
+};
+// Per un personaggio contano le opere in cui è protagonista o comprimario: cameo, voci e varianti non bloccano.
+const KEY_ROLES = new Set(["Protagonista", "Comprimario"]);
+function keyWorksOf(c, works) {
+  const key = works.filter((w) => KEY_ROLES.has(c.roles?.[w.id]));
+  return key.length ? key : works;
+}
 function spoiler(html, hidden, key, inline = false) {
   if (!ui.spoiler || !hidden || ui.revealed.has(key)) return html;
   const tag = inline ? "span" : "div";
@@ -261,12 +338,12 @@ function eventsOf({ workId = null, charId = null } = {}) {
     .sort((a, b) => ((a.order ?? 999) - (b.order ?? 999)) || compareIt(a.name, b.name));
 }
 function eventCard(e) {
-  const hidden = unseenIn(e.works);
+  const hidden = eventHidden(e);
   return `
     <a class="event-card" href="#/evento/${esc(e.id)}">
       <span class="event-when">${esc(e.when || "")}</span>
       <span class="event-name">${esc(e.name)}</span>
-      ${ui.spoiler && hidden ? `<span class="muted small">${I.eye} Riassunto nascosto finché non vedi le opere collegate</span>`
+      ${ui.spoiler && hidden ? `<span class="muted small">${I.eye} Nascosto finché non vedi ${esc(titleOf(work((e.works || []).find((id) => work(id))) || { label: "l'opera" }))}</span>`
                              : `<span class="event-summary">${esc(e.summary || "")}</span>`}
       <span class="muted small">${(e.works || []).length} opere · ${(e.characters || []).length} personaggi</span>
     </a>`;
@@ -446,7 +523,7 @@ function viewOpera(id) {
       <section class="block">
         <div class="block-head"><h2>Personaggi</h2><span class="muted">${chars.length}</span></div>
         <div class="char-grid compact">
-          ${chars.map(({ c, role }) => charCard(c, role || splitName(c).sub || c.alias || "")).join("") || empty("Nessun personaggio collegato.")}
+          ${chars.map(({ c, role }) => charCard(c, [role || splitName(c).sub || c.alias || "", isVariant(c) ? c.universe : ""].filter(Boolean).join(" · "))).join("") || empty("Nessun personaggio collegato.")}
         </div>
         <button class="btn btn-ghost mt" data-action="new-char-for-work" data-id="${esc(w.id)}">${I.plus}<span>Aggiungi personaggio</span></button>
       </section>
@@ -466,17 +543,30 @@ const CHAR_GROUPS = [
   ["defenders", "Defenders"], ["shield", "S.H.I.E.L.D."], ["animation", "Animazione"], ["sony", "Spider-Verse"], ["xmen", "X-Men"]
 ];
 
+// Nell'elenco ogni personaggio compare una volta sola: le varianti sono dentro la sua scheda.
 function filteredCharacters() {
   const q = normalize(ui.charQuery.trim());
-  return state.characters
-    .filter((c) => ui.charGroup === "all" || macroGroup(c.branch) === ui.charGroup)
-    .filter((c) => !q || [c.name, c.alias, c.realName, c.universe, c.actor].some((v) => normalize(v).includes(q)))
-    .sort((a, b) => compareIt(splitName(a).main, splitName(b).main));
+  const shown = new Map();
+  for (const c of state.characters) {
+    if (ui.charGroup !== "all" && macroGroup(c.branch) !== ui.charGroup) continue;
+    if (q && ![c.name, c.alias, c.realName, c.universe, c.actor].some((v) => normalize(v).includes(q))) continue;
+    const p = primaryOf(c);
+    if (!shown.has(p.id)) shown.set(p.id, p);
+  }
+  const entries = [...shown.values()].map((c) => ({ name: splitName(c).main, html: () => charCard(c, undefined, { group: true }) }));
+  // Le identità da eroe o villain hanno una voce tutta loro.
+  for (const m of mantles().bySlug.values()) {
+    const ws = wearersOf(m);
+    if (ui.charGroup !== "all" && !ws.some((c) => macroGroup(c.branch) === ui.charGroup)) continue;
+    if (q && !normalize(m.name).includes(q) && !ws.some((c) => [c.name, c.actor].some((v) => normalize(v).includes(q)))) continue;
+    entries.push({ name: m.name, html: () => mantleCard(m) });
+  }
+  return entries.sort((a, b) => compareIt(a.name, b.name));
 }
 function charGridHtml() {
   const list = filteredCharacters();
-  return `<p class="muted small">${list.length} personaggi</p>
-    <div class="char-grid">${list.map((c) => charCard(c)).join("") || empty("Nessun personaggio trovato.")}</div>`;
+  return `<p class="muted small">${list.length} schede</p>
+    <div class="char-grid">${list.map((e) => e.html()).join("") || empty("Nessun personaggio trovato.")}</div>`;
 }
 
 function viewPersonaggi() {
@@ -504,13 +594,16 @@ function viewPersonaggio(id) {
   const s = branchStyle(c.branch);
   const works = sortWorks((c.works || []).map(work).filter(Boolean), state.nodes);
   const first = works[0], last = works[works.length - 1];
-  const anyUnseen = works.some((w) => !isSeen(w.id));
-  const lastUnseen = Boolean(last && !isSeen(last.id));
+  const keyWorks = keyWorksOf(c, works);
+  const anyUnseen = keyWorks.some((w) => !isSeen(w.id));
+  const lastKey = keyWorks[keyWorks.length - 1];
+  const lastUnseen = Boolean(lastKey && !isSeen(lastKey.id));
   const summary = c.summary || String(c.bio || "").split(/\n\s*\n/)[0];
   const hasFullBio = c.bio && c.bio.trim() !== summary.trim();
   const affiliations = Array.isArray(c.affiliations) ? c.affiliations : [];
   const facts = [
     ["Vero nome", c.realName],
+    ["Identità", mantleLinks(c), true],
     ["Stato", c.status ? spoiler(`<span class="status-dot ${statusClass(c.status)}"></span>${esc(c.status)}`, lastUnseen, `stato-${c.id}`, true) : "", true],
     ["Universo", c.universe],
     ["Prima apparizione", first ? `<a href="#/opera/${esc(first.id)}">${esc(first.label)}</a>` : "", true],
@@ -522,11 +615,11 @@ function viewPersonaggio(id) {
   const equipment = c.equipment || [];
   const story = c.story || [];
   const relations = (c.relations || []).map((r) => ({ ...r, c: char(r.id) })).filter((r) => r.c);
-  const variants = variantsOf(c, state.characters);
+  const group = groupOf(c);
   const seenCount = works.filter((w) => isSeen(w.id)).length;
   const phaseUnseen = (phase) => {
     const m = /fase\s*(\d)/i.exec(phase || "");
-    return m ? works.some((w) => w.branch === "p" + m[1] && !isSeen(w.id)) : anyUnseen;
+    return m ? keyWorks.some((w) => w.branch === "p" + m[1] && !isSeen(w.id)) : anyUnseen;
   };
   const charEvents = eventsOf({ charId: c.id });
 
@@ -534,13 +627,11 @@ function viewPersonaggio(id) {
     ["sec-poteri", "Poteri", powers.length || equipment.length],
     ["sec-storia", "Storia", story.length || hasFullBio],
     ["sec-eventi", "Eventi", charEvents.length],
-    ["sec-relazioni", "Relazioni", relations.length || variants.length],
+    ["sec-relazioni", "Relazioni", relations.length],
     ["sec-apparizioni", "Apparizioni", works.length]
   ].filter(([, , show]) => show);
 
-  const hero = isHttpUrl(c.photo)
-    ? `<img class="char-hero-photo" src="${esc(c.photo.trim())}" alt="${esc(c.name)}">`
-    : `<div class="char-hero-photo char-hero-mono" style="--tint:${s.color}"><span>${esc(initials(n.main))}</span></div>`;
+  const hero = heroGallery(c.id, photosOf(c), s.color, n.main);
 
   return `
     <div class="page page-detail">
@@ -560,8 +651,13 @@ function viewPersonaggio(id) {
           <div class="char-head">
           <div class="pills">${pill(s.saga ? SAGAS[s.saga] : s.label, s.color)}${c.universe ? pill(c.universe) : ""}${affiliations[0] ? pill(affiliations[0]) : ""}</div>
           <h1 class="char-name">${esc(n.main)}</h1>
-          ${n.sub ? `<div class="char-sub">${esc(n.sub)}</div>` : ""}
+          ${mantlesOfChar(c).length ? `<div class="char-sub char-sub-links">${mantleLinks(c)}</div>` : n.sub ? `<div class="char-sub">${esc(n.sub)}</div>` : ""}
           ${c.alias ? `<div class="char-alias muted">${esc(c.alias)}</div>` : ""}
+          ${group ? `<nav class="variant-tabs scroll-x" aria-label="Versioni del personaggio">${group.map(char).filter(Boolean).map((v) => {
+            const l = variantLabel(v, group);
+            return `<a class="variant-tab ${v.id === c.id ? "is-active" : ""}" href="#/personaggio/${esc(v.id)}" ${v.id === c.id ? 'aria-current="page"' : ""}>
+              <b>${esc(l.universe)}</b>${l.second ? `<span>${esc(l.second)}</span>` : ""}</a>`;
+          }).join("")}</nav>` : ""}
           ${summary ? spoiler(`<p class="lead">${esc(summary)}</p>`, anyUnseen, `sum-${c.id}`) : ""}
 
           ${sections.length > 1 ? `<nav class="chips scroll-x section-nav" aria-label="Sezioni">${sections.map(([t, l]) =>
@@ -594,7 +690,7 @@ function viewPersonaggio(id) {
             <div class="event-grid">${charEvents.map(eventCard).join("")}</div>
           </section>` : ""}
 
-          ${relations.length || variants.length ? `
+          ${relations.length ? `
           <section class="block" id="sec-relazioni">
             ${relations.length ? `<h2>Relazioni</h2>
               <div class="char-grid compact">${relations.map((r) => `
@@ -605,8 +701,6 @@ function viewPersonaggio(id) {
                     <span class="char-card-sub" style="color:${REL_KINDS[r.kind]?.color || "#A1A1AA"}">${esc(r.role || REL_KINDS[r.kind]?.label || "")}</span>
                   </span>
                 </a>`).join("")}</div>` : ""}
-            ${variants.length ? `<h3 class="label">Varianti</h3>
-              <div class="char-grid compact">${variants.map((v) => charCard(v, v.universe || "")).join("")}</div>` : ""}
           </section>` : ""}
 
           <section class="block" id="sec-apparizioni">
@@ -629,6 +723,85 @@ function viewPersonaggio(id) {
     </div>`;
 }
 
+function viewIdentita(id) {
+  const m = mantleById(id);
+  if (!m) return notFound("Identità non trovata");
+  const ex = mantleExtra(id);
+  const ws = wearersOf(m);
+  const tint = branchStyle(ws[0]?.branch).color;
+  const byWork = new Map();
+  for (const c of ws) for (const wid of c.works || []) {
+    if (!work(wid)) continue;
+    if (!byWork.has(wid)) byWork.set(wid, []);
+    byWork.get(wid).push(c);
+  }
+  const works = sortWorks([...byWork.keys()].map(work), state.nodes);
+  const universes = [...new Set(ws.map((c) => c.universe).filter(Boolean))];
+  const label = (c) => {
+    const twins = ws.filter((o) => splitName(o).main === splitName(c).main).length > 1;
+    return twins ? `${splitName(c).main} (${c.universe || "?"})` : splitName(c).main;
+  };
+  return `
+    <div class="page page-detail">
+      <div class="detail-top">
+        <button class="btn btn-ghost" data-action="back" data-fallback="#/personaggi">${I.back}<span>Personaggi</span></button>
+        <span class="detail-actions">
+          <button class="icon-btn" data-action="edit-mantle" data-id="${esc(id)}" aria-label="Modifica identità">${I.edit}</button>
+        </span>
+      </div>
+      <div class="char-layout">
+        <aside class="char-aside">${heroGallery("m:" + id, photosOf(ex), tint, m.name)}</aside>
+        <div class="char-main">
+          <div class="char-head">
+            <div class="pills">${pill("Identità", tint)}${pill(`${ws.length} ${ws.length === 1 ? "persona" : "persone"}`)}${universes.slice(0, 3).map((u) => pill(u)).join("")}</div>
+            <h1 class="char-name">${esc(m.name)}</h1>
+            <div class="char-sub">${ws.length === 1 ? `È ${esc(splitName(ws[0]).main)}` : `Chi l'ha indossata: ${esc([...new Set(ws.map((c) => splitName(c).main))].join(", "))}`}</div>
+            ${ex.summary ? `<p class="lead">${esc(ex.summary)}</p>` : ""}
+          </div>
+          <div class="char-body">
+            <section class="block">
+              <div class="block-head"><h2>Sotto la maschera</h2><span class="muted">${ws.length}</span></div>
+              <div class="char-grid compact">${ws.map((c) => charCard(c, [c.universe, c.actor].filter(Boolean).join(" · "))).join("")}</div>
+            </section>
+            <section class="block">
+              <div class="block-head"><h2>Apparizioni</h2><span class="muted">${works.length} titoli · ${works.filter((w) => isSeen(w.id)).length} visti</span></div>
+              <div class="list">${works.map((w) => `
+                <div class="list-row" style="--tint:${branchStyle(w.branch).color}">
+                  <a href="#/opera/${esc(w.id)}" class="list-row-main">
+                    <span class="list-title">${esc(titleOf(w))}</span>
+                    <span class="muted small">${yearOf(w) !== 9999 ? yearOf(w) + " · " : ""}${ws.length > 1 ? esc(byWork.get(w.id).map(label).join(", ")) : esc(branchStyle(w.branch).short)}</span>
+                  </a>
+                  ${seenToggle(w.id)}
+                </div>`).join("") || empty("Nessuna apparizione registrata.")}</div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function editMantle(id) {
+  const m = mantleById(id);
+  if (!m) return;
+  const ex = mantleExtra(id);
+  openSheet(`Modifica ${m.name}`, `
+    <fieldset><legend>Identità</legend>
+      <p class="muted small">Chi la indossa dipende dalle schede dei personaggi: il nome dopo « / » (es. "Peter Parker / Spider-Man").</p>
+      ${field("Foto principale (URL)", `<input id="mPhoto" type="url" value="${esc(ex.photo || "")}" placeholder="https://…">`, "Ad esempio il costume")}
+      ${field("Altre foto", `<textarea id="mPhotos" rows="3" placeholder="https://… (un link per riga)">${esc((ex.photos || []).join("\n"))}</textarea>`, "Un link per riga")}
+      ${field("Descrizione", `<textarea id="mSummary" rows="4">${esc(ex.summary || "")}</textarea>`)}
+    </fieldset>`,
+    `<button class="btn btn-primary" data-action="save-mantle" data-id="${esc(id)}">Salva</button>`);
+}
+function saveMantle(id) {
+  const photo = val("mPhoto");
+  const obj = { id, photo, photos: [...new Set(val("mPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== photo), summary: val("mSummary") };
+  const mantlesList = [...state.mantles.filter((x) => x.id !== id), obj];
+  saveState({ ...state, mantles: mantlesList }, { reason: `identità "${mantleById(id)?.name || id}"` });
+  closeSheet();
+  toast("Identità salvata");
+}
+
 function statusClass(s) {
   const t = normalize(s);
   if (/^viv|^viva/.test(t)) return "alive";
@@ -647,7 +820,10 @@ function viewCerca() {
     const works = sortWorks(state.nodes.filter((w) => normalize(w.label).includes(q) || normalize(w.notes).includes(q)), state.nodes).slice(0, 30);
     const chars = state.characters.filter((c) => [c.name, c.alias, c.realName, c.actor].some((v) => normalize(v).includes(q)))
       .sort((a, b) => compareIt(a.name, b.name)).slice(0, 60);
+    const ids = [...mantles().bySlug.values()].filter((m) => normalize(m.name).includes(q)).sort((a, b) => compareIt(a.name, b.name));
     results = `
+      ${ids.length ? `<section class="block"><div class="block-head"><h2>Identità</h2><span class="muted">${ids.length}</span></div>
+        <div class="char-grid">${ids.map(mantleCard).join("")}</div></section>` : ""}
       <section class="block"><div class="block-head"><h2>Opere</h2><span class="muted">${works.length}</span></div>
         ${works.length ? `<div class="scroller">${works.map(workCard).join("")}</div>` : empty("Nessuna opera.")}</section>
       <section class="block"><div class="block-head"><h2>Personaggi</h2><span class="muted">${chars.length}</span></div>
@@ -696,7 +872,7 @@ function viewEvento(id) {
   const loose = (e.works || []).map(work).filter((w) => w && !works.includes(w));
   const allWorks = [...works, ...loose];
   const chars = (e.characters || []).map(char).filter(Boolean).sort((a, b) => compareIt(a.name, b.name));
-  const hidden = unseenIn(e.works);
+  const hidden = eventHidden(e);
   return `
     <div class="page page-detail">
       <div class="detail-top">
@@ -725,6 +901,30 @@ function viewEvento(id) {
     </div>`;
 }
 
+/* ---- Scheda dell'opera selezionata sulla mappa ---- */
+function showMapCard(id) {
+  const box = $("mapCard");
+  const w = id ? work(id) : null;
+  $("mapHint").hidden = Boolean(w);
+  if (!w) { box.hidden = true; box.innerHTML = ""; return; }
+  const s = branchStyle(w.branch);
+  const links = linksOf(id).map((l) => ({ ...l, w: work(l.other) })).filter((l) => l.w);
+  box.innerHTML = `
+    <div class="map-card-main">
+      ${isHttpUrl(w.poster) ? `<img class="map-card-poster" src="${esc(w.poster.trim())}" alt="">` : `<span class="map-card-poster map-card-mono" style="--tint:${s.color}"></span>`}
+      <div class="map-card-text">
+        <span class="muted small">${esc(branchLabel(w.branch))}${yearOf(w) !== 9999 ? ` · ${yearOf(w)}` : ""}</span>
+        <b class="map-card-title">${esc(titleOf(w))}</b>
+        <span class="muted small">${links.length} collegament${links.length === 1 ? "o" : "i"}${isSeen(w.id) ? " · visto" : ""}</span>
+      </div>
+      <button class="icon-btn" data-action="map-card-close" aria-label="Chiudi">✕</button>
+    </div>
+    ${links.length ? `<div class="map-card-links scroll-x">${links.map((l) => `
+      <button class="map-link" data-action="map-select" data-id="${esc(l.w.id)}"><b>${esc(titleOf(l.w))}</b><span>${esc(l.label || "Collegato")}</span></button>`).join("")}</div>` : ""}
+    <a class="btn btn-primary map-card-open" href="#/opera/${esc(w.id)}">Apri la scheda</a>`;
+  box.hidden = false;
+}
+
 function notFound(msg) {
   return `<div class="page"><h1>${esc(msg)}</h1><p><a href="#/opere">Torna alle opere</a></p></div>`;
 }
@@ -742,7 +942,7 @@ function render({ keepScroll = false } = {}) {
   const route = parseRoute();
   const key = `${route.name}/${route.id}/${route.extra}`;
   const sameRoute = key === lastRouteKey;
-  const tab = { opera: "opere", personaggio: "personaggi", evento: "eventi" }[route.name] || route.name;
+  const tab = { opera: "opere", personaggio: "personaggi", identita: "personaggi", evento: "eventi" }[route.name] || route.name;
   document.querySelectorAll("[data-tab]").forEach((a) => {
     const on = a.dataset.tab === tab;
     a.classList.toggle("is-active", on);
@@ -754,7 +954,10 @@ function render({ keepScroll = false } = {}) {
     $("view").hidden = true;
     $("mapView").hidden = false;
     if (!hasData) return;
-    initGraph($("network"), (nodeId) => { location.hash = `#/opera/${nodeId}`; });
+    initGraph($("network"), (nodeId, { open } = {}) => {
+      if (nodeId && open) { location.hash = `#/opera/${nodeId}`; return; }
+      showMapCard(nodeId);
+    }, { insetBottom: () => { const box = $("mapCard"); return box && !box.hidden ? box.offsetHeight + 16 : 0; } });
     ui.mapChar = route.id === "c" && char(route.extra) ? route.extra : null;
     const focusChar = ui.mapChar ? char(ui.mapChar) : null;
     $("mapChar").hidden = !focusChar;
@@ -777,7 +980,7 @@ function render({ keepScroll = false } = {}) {
   const sel = focusId && typeof active.selectionStart === "number" ? active.selectionStart : null;
 
   const views = { opere: viewOpere, opera: () => viewOpera(route.id), personaggi: viewPersonaggi,
-                  personaggio: () => viewPersonaggio(route.id), cerca: viewCerca,
+                  personaggio: () => viewPersonaggio(route.id), identita: () => viewIdentita(route.id), cerca: viewCerca,
                   eventi: viewEventi, evento: () => viewEvento(route.id) };
   $("view").innerHTML = hasData || route.name === "cerca" ? (views[route.name] || viewOpere)() : `<div class="page"><p class="muted">Caricamento…</p></div>`;
 
@@ -956,9 +1159,14 @@ function editChar(id, preWorks = []) {
       </div>
       ${field("Saga, fase o universo", `<select id="cBranch">${branchOptions(c?.branch || DEFAULT_BRANCH)}</select>`)}
       ${field("Affiliazioni", `<input id="cAff" value="${esc((c?.affiliations || []).join(", "))}">`, "Separate da virgola")}
-      ${field("URL foto", `<input id="cPhoto" type="url" value="${esc(c?.photo || "")}" placeholder="https://…">`,
+      ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(c?.photo || "")}" placeholder="https://…">`,
         "Se la scrivi o la cancelli tu, la ricerca automatica non la tocca più.")}
-      ${state.settings.tmdbKey ? `<button class="btn btn-ghost" data-action="tmdb-char">${I.image}<span>Cerca la foto dell'interprete su TMDB</span></button>` : ""}
+      ${field("Altre foto", `<textarea id="cPhotos" rows="3" placeholder="https://… (un link per riga)">${esc((c?.photos || []).join("\n"))}</textarea>`,
+        "Un link per riga. Nella scheda compaiono come galleria sotto la foto principale.")}
+      ${field("Variante di", `<select id="cVariantOf"><option value="">— nessuna —</option>${[...state.characters]
+        .filter((x) => x.id !== c?.id).sort((a, b) => compareIt(a.name, b.name))
+        .map((x) => `<option value="${esc(x.id)}" ${(c?.variants || [])[0] === x.id ? "selected" : ""}>${esc(x.name)}${x.universe ? ` · ${esc(x.universe)}` : ""}</option>`).join("")}</select>`,
+        c && groupOf(c) && !(c.variants || []).length ? `Fa già parte di un gruppo di ${groupOf(c).length} versioni.` : "Se è un'altra versione di un personaggio esistente, le schede vengono unite.")}
     </fieldset>
     <fieldset><legend>Descrizione</legend>
       ${field("In breve", `<textarea id="cSummary" rows="3">${esc(c?.summary || "")}</textarea>`)}
@@ -1015,6 +1223,8 @@ function saveChar(id) {
     id: id || newId("c"),
     name, alias: val("cAlias"), realName: val("cReal"), actor: val("cActor"), universe: val("cUniverse"),
     status: val("cStatus"), branch: $("cBranch").value, affiliations: split(val("cAff")), photo: val("cPhoto"),
+    photos: [...new Set(val("cPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== val("cPhoto")),
+    variants: $("cVariantOf").value ? [$("cVariantOf").value] : [],
     summary: val("cSummary"), bio: val("cBio"), powers: split(val("cPowers")), equipment, story, relations, works, roles
   };
   if (obj.photo !== (prev?.photo || "")) { obj.photoManual = true; obj.photoAuto = false; }
@@ -1105,9 +1315,7 @@ async function tmdbFillOne(kind) {
       if (!r) return toast("Nessuna copertina trovata su TMDB", "error");
       $("fPoster").value = r.url; toast("Copertina trovata: ricordati di salvare");
     } else {
-      const r = await findPhoto(key, { actor: val("cActor") });
-      if (!r) return toast("Nessuna foto trovata (serve un interprete in carne e ossa)", "error");
-      $("cPhoto").value = r.url; toast("Foto trovata: ricordati di salvare");
+      return;
     }
   } catch (err) { toast(err.message, "error"); }
 }
@@ -1342,6 +1550,11 @@ const ACTIONS = {
   "access-remove": (el) => removeAccess(el.dataset.email),
   "tmdb-work": () => tmdbFillOne("work"),
   "tmdb-char": () => tmdbFillOne("char"),
+  "map-card-close": () => selectNode(null),
+  "edit-mantle": (el) => editMantle(el.dataset.id),
+  "save-mantle": (el) => saveMantle(el.dataset.id),
+  "map-select": (el) => focusNode(el.dataset.id),
+  "photo-pick": (el) => { ui.photoPick[el.dataset.id] = el.dataset.url; render({ keepScroll: true }); },
   "char-group": (el) => { ui.charGroup = el.dataset.value; render({ keepScroll: true }); },
   "back": (el) => { if (sessionStorage.getItem("mn.nav")) history.back(); else location.hash = el.dataset.fallback; },
   "scroll-to": (el) => $(el.dataset.target)?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -1554,9 +1767,6 @@ redirectResult.then((res) => { if (res?.error) showAuth("error", res.error.messa
 $("mapFilter").innerHTML = `<option value="all">Tutte le fasi e gli universi</option>` + BRANCH_GROUPS.map((g) =>
   `<optgroup label="${esc(g.label)}">${g.saga ? `<option value="saga:${g.saga}">${esc(g.label)} — tutta</option>` : ""}${g.keys.map((k) =>
     `<option value="${k}">${esc(BRANCHES[k].label)}</option>`).join("")}</optgroup>`).join("");
-$("legend").innerHTML = BRANCH_GROUPS.map((g) => `
-  <div class="legend-group"><span class="legend-title">${g.saga === "infinity" ? "Infinito" : g.saga ? "Multiverso" : "Altro"}</span>
-  ${g.keys.map((k) => `<span class="legend-item"><span class="dot" style="background:${BRANCHES[k].color}"></span>${esc(BRANCHES[k].short)}</span>`).join("")}</div>`).join("");
 showAuth("loading");
 render();
 
