@@ -9,6 +9,10 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.9.1 — 14/12/2026
+- Rimessi nel catalogo i personaggi che mancavano nei dati salvati (es. la Beast della Fox), così le loro versioni compaiono. Non vengono rimessi quelli eliminati a mano.
+- I personaggi eliminati vengono ricordati, così nessun aggiornamento futuro li rimette.
+
 ## 2.9.0 — 14/12/2026
 - **Titoli in inglese** per tutti i film e le serie (Guardians of the Galaxy, The Incredible Hulk, Spider-Man: Into the Spider-Verse…), anche dentro stati e descrizioni. I titoli già cambiati a mano restano come sono.
 - **Nomi dei personaggi in inglese**, con l'italiano tra parentesi quando è diverso: Black Panther (Pantera Nera), Black Widow (Vedova Nera), Winter Soldier (Soldato d'Inverno), Vision (Visione)…

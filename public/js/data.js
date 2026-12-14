@@ -52,8 +52,9 @@ const LEGACY_PHASEABLE = new Set(["infinity", "multiverse_mcu", "animation"]);
 // 2 = fasi MCU · 3 = revisione personaggi/legami · 4 = schede estese · 5 = uscite 2026 e schede per tutti
 // 6 = eventi chiave e ordine cronologico della storia · 7 = varianti con il nome dell'universo (Terra-616…)
 // 8 = universo Sony = Terra-688, correzioni (Jessica Drew Terra-404, Mac Gargan / Scorpione)
-// 9 = titoli e nomi in inglese, versioni separate dei personaggi Fox (english.js).
-export const SCHEMA_VERSION = 9;
+// 9 = titoli e nomi in inglese, versioni separate dei personaggi Fox (english.js)
+// 10 = ripristino dei personaggi del catalogo mancanti nei dati (es. Beast della Fox), tranne quelli eliminati a mano.
+export const SCHEMA_VERSION = 10;
 
 /* ---------------- Varianti e universi ---------------- */
 // Gruppi di varianti aggiunti dopo la 2.4 (si uniscono a VARIANT_GROUPS di profiles.js quando hanno un membro in comune).
@@ -218,7 +219,8 @@ export function plainState(s) {
     watched: s.watched && typeof s.watched === "object" ? s.watched : {},
     settings: s.settings && typeof s.settings === "object" ? s.settings : {},
     appliedAdditions: Array.isArray(s.appliedAdditions) ? s.appliedAdditions : [],
-    mantles: Array.isArray(s.mantles) ? s.mantles : []
+    mantles: Array.isArray(s.mantles) ? s.mantles : [],
+    deletedCharacters: Array.isArray(s.deletedCharacters) ? s.deletedCharacters : []
   };
 }
 
@@ -472,6 +474,10 @@ export function migrate(state, version) {
     const r = computeEnglishV9(next); next = r.next;
     notes.push(`titoli in inglese (${r.titles}), ${r.names} nomi, ${r.split} nuove versioni`);
   }
+  if (version < 10) {
+    const r = computeRestoreV10(next); next = r.next;
+    if (r.restored.length) notes.push(`${r.restored.length} personaggi del catalogo ripristinati`);
+  }
   return { next, notes };
 }
 
@@ -527,7 +533,8 @@ export function validateImported(obj) {
     watched: obj.watched && typeof obj.watched === "object" ? obj.watched : {},
     settings: obj.settings && typeof obj.settings === "object" ? obj.settings : {},
     appliedAdditions: Array.isArray(obj.appliedAdditions) ? obj.appliedAdditions : [],
-    mantles: Array.isArray(obj.mantles) ? obj.mantles.filter((m) => m && m.id) : []
+    mantles: Array.isArray(obj.mantles) ? obj.mantles.filter((m) => m && m.id) : [],
+    deletedCharacters: Array.isArray(obj.deletedCharacters) ? obj.deletedCharacters : []
   };
 }
 
@@ -777,3 +784,21 @@ export function computeEnglishV9(state) {
 
 // Il catalogo di partenza è già in inglese e con le versioni separate (stessa trasformazione della migrazione 9).
 export const INITIAL_DATA = computeEnglishV9({ nodes: CATALOG_NODES, edges: BASE_DATA.edges, characters: CATALOG_CHARACTERS, events: EVENTS, mantles: [] }).next;
+
+/* ---------------- Migrazione 10: personaggi del catalogo mancanti ---------------- */
+// Rimette i personaggi del catalogo che non sono nei dati (per id), saltando quelli eliminati a mano
+// (deletedCharacters) e quelli che esistono già con lo stesso nome e universo sotto un altro id.
+export function computeRestoreV10(state) {
+  const have = new Set(state.characters.map((c) => c.id));
+  const deleted = new Set(state.deletedCharacters || []);
+  const nodeIds = new Set(state.nodes.map((n) => n.id));
+  const key = (c) => `${normalize(cleanVariantName(c.name))}|${normalize(c.universe)}`;
+  const keys = new Set(state.characters.map(key));
+  const restored = [];
+  for (const cat of INITIAL_DATA.characters) {
+    if (have.has(cat.id) || deleted.has(cat.id) || keys.has(key(cat))) continue;
+    const works = (cat.works || []).filter((w) => nodeIds.has(w));
+    restored.push(JSON.parse(JSON.stringify({ ...cat, works, roles: Object.fromEntries(Object.entries(cat.roles || {}).filter(([w]) => works.includes(w))) })));
+  }
+  return { next: { ...state, characters: [...state.characters, ...restored] }, restored: restored.map((c) => c.id) };
+}

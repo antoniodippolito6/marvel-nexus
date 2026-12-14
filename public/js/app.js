@@ -114,6 +114,7 @@ function catalogPayload(s) {
     nodes: s.nodes, edges: s.edges, characters: s.characters, events: s.events, settings,
     appliedAdditions: s.appliedAdditions || [],
     mantles: s.mantles || [],
+    deletedCharacters: s.deletedCharacters || [],
     schemaVersion: SCHEMA_VERSION,
     updatedAt: serverTimestamp(),
     updatedBy: currentUser?.email || null
@@ -1365,6 +1366,8 @@ function deleteChar(id) {
   if (!c || !confirm(`Eliminare la scheda di "${c.name}"?`)) return;
   saveState({
     ...state,
+    // Ricordato, così gli aggiornamenti del catalogo non lo rimettono.
+    deletedCharacters: [...new Set([...(state.deletedCharacters || []), id])],
     characters: state.characters.filter((x) => x.id !== id)
       .map((x) => (x.relations || []).some((r) => r.id === id) ? { ...x, relations: x.relations.filter((r) => r.id !== id) } : x)
   }, { reason: `eliminato personaggio "${c.name}"`, forceBackup: true });
