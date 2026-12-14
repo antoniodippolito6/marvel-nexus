@@ -1218,7 +1218,7 @@ function editChar(id, preWorks = [], preset = null) {
   const presetLinks = !c ? (d.variants || []).map(char).filter(Boolean) : [];
   const pane = (key, html) => `<section class="editor-pane" data-pane="${key}" ${key === "e-id" ? "" : "hidden"}>${html}</section>`;
   const body = `
-    <nav class="editor-tabs scroll-x" aria-label="Sezioni della scheda">${EDITOR_TABS.map(([k, l], i) =>
+    <nav class="editor-tabs" aria-label="Sezioni della scheda">${EDITOR_TABS.map(([k, l], i) =>
       `<button type="button" class="chip ${i === 0 ? "is-active" : ""}" data-action="editor-tab" data-pane="${k}">${l}</button>`).join("")}</nav>
     ${pane("e-id", `
       <div class="field-row">
