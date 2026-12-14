@@ -9,6 +9,9 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.9.2 — 14/12/2026
+- Editor del personaggio: la barra delle sezioni (Identità, Foto, Descrizione…) veniva schiacciata e non si vedeva. Ora è sempre visibile.
+
 ## 2.9.1 — 14/12/2026
 - Rimessi nel catalogo i personaggi che mancavano nei dati salvati (es. la Beast della Fox), così le loro versioni compaiono. Non vengono rimessi quelli eliminati a mano.
 - I personaggi eliminati vengono ricordati, così nessun aggiornamento futuro li rimette.
