@@ -7,7 +7,7 @@ import {
   BRANCHES, BRANCH_GROUPS, SAGAS, MCU_ORDER, WORK_TYPES, ROLE_OPTIONS, REL_KINDS, DEFAULT_BRANCH, SCHEMA_VERSION,
   INITIAL_DATA, esc, isHttpUrl, compareIt, newId, branchStyle, branchLabel, isPhase, macroGroup, yearOf, titleOf,
   sortWorks, sortByStory, plainState, cloneState, variantsOf, variantGroups, buildMantles, migrate, computeCatalogMerge, validateImported, normalize,
-  pendingAdditions, applyAdditions
+  pendingAdditions, applyAdditions, mantleSlug
 } from "./data.js";
 import { initGraph, updateGraph, relayout, focusNode, select as selectNode, linksOf } from "./graph.js";
 import { findPoster, findPhoto, actorName } from "./tmdb.js";
@@ -33,7 +33,7 @@ const OWNER_ACTIONS = new Set([
   "new-char", "new-char-for-work", "edit-char", "save-char", "delete-char", "new-variant", "link-variant", "unlink-variant",
   "new-event", "edit-event", "save-event", "delete-event",
   "tmdb-save-key", "tmdb-run", "tmdb-work", "tmdb-char",
-  "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle", "save-mantle"
+  "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle"
 ]);
 
 const ui = {
@@ -785,6 +785,7 @@ function viewIdentita(id, wearerId) {
             ${tabs}
             ${ex.summary ? `<p class="lead">${esc(ex.summary)}</p>` : ""}
           </div>
+          ${ex.bio ? `<details class="bio"><summary>Biografia completa</summary><p class="prose">${esc(ex.bio)}</p></details>` : ""}
           <div class="char-body">
             <section class="block">
               <div class="char-grid compact">${charCard(c, [c.universe, c.actor].filter(Boolean).join(" · "))}</div>
@@ -807,28 +808,19 @@ function viewIdentita(id, wearerId) {
     </div>`;
 }
 
+/** L'identità si modifica con lo stesso editor del personaggio: foto e descrizione sono quelle dell'identità
+ *  in questa versione, tutto il resto è della persona che la indossa. */
 function editMantle(id, wearerId) {
   const m = mantleById(id);
   if (!m) return;
   const c = char(wearerId) || wearersOf(m)[0];
   const key = `${id}@${c.id}`;
   const own = mantleExtra(key), generic = mantleExtra(id);
-  const ex = { photo: own.photo || generic.photo || "", photos: own.photos?.length ? own.photos : generic.photos || [], summary: own.summary || generic.summary || "" };
-  openSheet(`Modifica ${m.name} · ${c.universe || splitName(c).main}`, `
-    <fieldset><legend>Identità</legend>
-      ${field("Foto principale (URL)", `<input id="mPhoto" type="url" value="${esc(ex.photo || "")}" placeholder="https://…">`, "Ad esempio il costume")}
-      ${field("Altre foto", `<textarea id="mPhotos" rows="3" placeholder="https://… (un link per riga)">${esc((ex.photos || []).join("\n"))}</textarea>`, "Un link per riga")}
-      ${field("Descrizione", `<textarea id="mSummary" rows="4">${esc(ex.summary || "")}</textarea>`)}
-    </fieldset>`,
-    `<button class="btn btn-primary" data-action="save-mantle" data-id="${esc(key)}">Salva</button>`);
-}
-function saveMantle(id) {
-  const photo = val("mPhoto");
-  const obj = { id, photo, photos: [...new Set(val("mPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== photo), summary: val("mSummary") };
-  const mantlesList = [...state.mantles.filter((x) => x.id !== id), obj];
-  saveState({ ...state, mantles: mantlesList }, { reason: `identità "${mantleById(id.split("@")[0])?.name || id}"` });
-  closeSheet();
-  toast("Identità salvata");
+  const ex = {
+    photo: own.photo || generic.photo || "", photos: own.photos?.length ? own.photos : generic.photos || [],
+    summary: own.summary || generic.summary || "", bio: own.bio || generic.bio || ""
+  };
+  editChar(c.id, [], null, { key, name: m.name, ex });
 }
 
 function statusClass(s) {
@@ -1205,9 +1197,10 @@ function photoPreview(urls) {
 }
 
 /** Editor del personaggio a sezioni. preset: valori iniziali per una scheda nuova (es. una nuova versione). */
-function editChar(id, preWorks = [], preset = null) {
+function editChar(id, preWorks = [], preset = null, mantle = null) {
   const c = id ? char(id) : null;
   const d = c || preset || {};
+  const pic = mantle ? mantle.ex : d; // foto e descrizione: dell'identità o della persona
   const works = new Set(c ? c.works || [] : preWorks);
   const roles = d.roles || {};
   const lines = (arr, fn) => (arr || []).map(fn).join("\n");
@@ -1237,13 +1230,15 @@ function editChar(id, preWorks = [], preset = null) {
       ${field("Saga, fase o universo", `<select id="cBranch">${branchOptions(d.branch || DEFAULT_BRANCH)}</select>`)}
       ${field("Affiliazioni", `<input id="cAff" value="${esc((d.affiliations || []).join(", "))}">`, "Separate da virgola")}`)}
     ${pane("e-foto", `
-      ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(d.photo || "")}" placeholder="https://…">`)}
-      <div class="photo-preview" id="cPhotoPreview">${photoPreview([d.photo || ""])}</div>
-      ${field("Altre foto", `<textarea id="cPhotos" rows="4" placeholder="https://… (un link per riga)">${esc((d.photos || []).join("\n"))}</textarea>`, "Un link per riga: nella scheda compaiono come galleria.")}
-      <div class="photo-preview" id="cPhotosPreview">${photoPreview(d.photos || [])}</div>`)}
+      ${mantle ? `<p class="muted small">Foto di ${esc(mantle.name)} in questa versione. Quelle di ${esc(nm.main)} restano nella sua scheda.</p>` : ""}
+      ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(pic.photo || "")}" placeholder="https://…">`)}
+      <div class="photo-preview" id="cPhotoPreview">${photoPreview([pic.photo || ""])}</div>
+      ${field("Altre foto", `<textarea id="cPhotos" rows="4" placeholder="https://… (un link per riga)">${esc((pic.photos || []).join("\n"))}</textarea>`, "Un link per riga: nella scheda compaiono come galleria.")}
+      <div class="photo-preview" id="cPhotosPreview">${photoPreview(pic.photos || [])}</div>`)}
     ${pane("e-desc", `
-      ${field("In breve", `<textarea id="cSummary" rows="4">${esc(d.summary || "")}</textarea>`)}
-      ${field("Biografia completa", `<textarea id="cBio" rows="8">${esc(d.bio || "")}</textarea>`)}`)}
+      ${mantle ? `<p class="muted small">Descrizione di ${esc(mantle.name)} in questa versione. Quella di ${esc(nm.main)} resta nella sua scheda.</p>` : ""}
+      ${field("In breve", `<textarea id="cSummary" rows="4">${esc(pic.summary || "")}</textarea>`)}
+      ${field("Biografia completa", `<textarea id="cBio" rows="8">${esc(pic.bio || "")}</textarea>`)}`)}
     ${pane("e-poteri", `
       ${field("Poteri e abilità", `<input id="cPowers" value="${esc((d.powers || []).join(", "))}">`, "Separati da virgola")}
       ${field("Equipaggiamento", `<textarea id="cEquip" rows="5" placeholder="Scudo in vibranio — Dono di Howard Stark">${esc(lines(d.equipment, (e) => e.note ? `${e.name} — ${e.note}` : e.name))}</textarea>`, "Uno per riga: Nome — nota")}`)}
@@ -1283,9 +1278,9 @@ function editChar(id, preWorks = [], preset = null) {
         <button class="btn btn-ghost" data-action="link-variant">Collega</button>
       </div>`)}`;
   const foot = `
-    ${c ? `<button class="btn btn-danger" data-action="delete-char" data-id="${esc(c.id)}">Elimina</button>` : ""}
-    <button class="btn btn-primary" data-action="save-char" data-id="${esc(c?.id || "")}">Salva</button>`;
-  const title = c ? `Modifica ${nm.main}` : preset?.variants?.length ? `Nuova versione di ${splitName(char(preset.variants[0]) || {}).main}` : "Nuovo personaggio";
+    ${c && !mantle ? `<button class="btn btn-danger" data-action="delete-char" data-id="${esc(c.id)}">Elimina</button>` : ""}
+    <button class="btn btn-primary" data-action="save-char" data-id="${esc(c?.id || "")}" ${mantle ? `data-mantle="${esc(mantle.key)}"` : ""}>Salva</button>`;
+  const title = mantle ? `Modifica ${mantle.name} · ${d.universe || nm.main}` : c ? `Modifica ${nm.main}` : preset?.variants?.length ? `Nuova versione di ${splitName(char(preset.variants[0]) || {}).main}` : "Nuovo personaggio";
   openSheet(title, body, foot);
   if (preset?.variants?.length) setEditorTab("e-id");
 }
@@ -1320,7 +1315,7 @@ function unlinkVariant(vid) {
   $("cVariants").value = [...list].join(",");
   document.querySelector(`#cVariantRows [data-id="${CSS.escape(vid)}"]`)?.remove();
 }
-function saveChar(id) {
+function saveChar(id, mantleKey = null) {
   const main = val("cName"), mantle = val("cMantle");
   if (!main) { setEditorTab("e-id"); return toast("Inserisci il nome", "error"); }
   const name = mantle ? `${main} / ${mantle}` : main;
@@ -1351,15 +1346,26 @@ function saveChar(id) {
     variants: links,
     summary: val("cSummary"), bio: val("cBio"), powers: split(val("cPowers")), equipment, story, relations, works, roles
   };
+  let mantles = state.mantles, goTo = null;
+  if (mantleKey && id) {
+    // Foto e descrizione vanno all'identità; quelle della persona non cambiano.
+    const extra = { id: mantleKey, photo: obj.photo, photos: obj.photos, summary: obj.summary, bio: obj.bio };
+    Object.assign(obj, { photo: prev.photo || "", photos: prev.photos || [], summary: prev.summary || "", bio: prev.bio || "" });
+    const slug = mantle ? mantleSlug(mantle) : "";
+    if (slug) extra.id = `${slug}@${id}`;
+    mantles = [...state.mantles.filter((x) => x.id !== mantleKey && x.id !== extra.id), extra];
+    goTo = slug ? `#/identita/${slug}/${id}` : `#/personaggio/${id}`;
+  }
   if (obj.photo !== (prev?.photo || "")) { obj.photoManual = true; obj.photoAuto = false; }
   let characters = id ? state.characters.map((c) => (c.id === id ? obj : c)) : [...state.characters, obj];
   // Scollegando una versione, togli il collegamento anche dalla sua scheda.
   if (removed.length) characters = characters.map((x) => removed.includes(x.id) && (x.variants || []).includes(newId_)
     ? { ...x, variants: x.variants.filter((v) => v !== newId_) } : x);
-  saveState({ ...state, characters }, { reason: `personaggio "${name}"` });
+  saveState({ ...state, characters, mantles }, { reason: `personaggio "${name}"` });
   closeSheet();
   toast("Scheda salvata");
   if (!id) location.hash = `#/personaggio/${obj.id}`;
+  else if (goTo && location.hash !== goTo) location.hash = goTo;
 }
 function deleteChar(id) {
   const c = char(id);
@@ -1681,7 +1687,6 @@ const ACTIONS = {
   "tmdb-char": () => tmdbFillOne("char"),
   "map-card-close": () => selectNode(null),
   "edit-mantle": (el) => editMantle(el.dataset.id, el.dataset.wearer),
-  "save-mantle": (el) => saveMantle(el.dataset.id),
   "map-select": (el) => focusNode(el.dataset.id),
   "photo-pick": (el) => { ui.photoPick[el.dataset.id] = el.dataset.url; render({ keepScroll: true }); },
   "char-group": (el) => { ui.charGroup = el.dataset.value; render({ keepScroll: true }); },
@@ -1697,7 +1702,7 @@ const ACTIONS = {
   "new-char": () => editChar(null),
   "new-char-for-work": (el) => editChar(null, [el.dataset.id]),
   "edit-char": (el) => editChar(el.dataset.id),
-  "save-char": (el) => saveChar(el.dataset.id || null),
+  "save-char": (el) => saveChar(el.dataset.id || null, el.dataset.mantle || null),
   "delete-char": (el) => deleteChar(el.dataset.id),
   "editor-tab": (el) => setEditorTab(el.dataset.pane),
   "new-variant": (el) => newVariant(el.dataset.id),

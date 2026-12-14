@@ -9,6 +9,10 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.9.4 — 14/12/2026
+- Le identità (eroi e villain) si modificano con lo stesso editor a sezioni dei personaggi. Foto e descrizione sono quelle dell'identità in quella versione; il resto è della persona che la indossa.
+- Biografia completa anche nella pagina dell'identità.
+
 ## 2.9.3 — 14/12/2026
 - Editor del personaggio: le sezioni vanno a capo su due righe invece di uscire dal bordo, così si vedono tutte (anche Apparizioni e Versioni).
 
