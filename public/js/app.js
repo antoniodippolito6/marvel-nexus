@@ -7,7 +7,7 @@ import {
   BRANCHES, BRANCH_GROUPS, SAGAS, MCU_ORDER, WORK_TYPES, ROLE_OPTIONS, REL_KINDS, DEFAULT_BRANCH, SCHEMA_VERSION,
   INITIAL_DATA, esc, isHttpUrl, compareIt, newId, branchStyle, branchLabel, isPhase, macroGroup, yearOf, titleOf,
   sortWorks, sortByStory, plainState, cloneState, variantsOf, variantGroups, buildMantles, migrate, computeCatalogMerge, validateImported, normalize,
-  pendingAdditions, applyAdditions, mantleSlug
+  pendingAdditions, applyAdditions, mantleSlug, mantleNamesOf
 } from "./data.js";
 import { initGraph, updateGraph, relayout, focusNode, select as selectNode, linksOf } from "./graph.js";
 import { findPoster, findPhoto, actorName } from "./tmdb.js";
@@ -1351,7 +1351,15 @@ function saveChar(id, mantleKey = null) {
     // Foto e descrizione vanno all'identità; quelle della persona non cambiano.
     const extra = { id: mantleKey, photo: obj.photo, photos: obj.photos, summary: obj.summary, bio: obj.bio };
     Object.assign(obj, { photo: prev.photo || "", photos: prev.photos || [], summary: prev.summary || "", bio: prev.bio || "" });
-    const slug = mantle ? mantleSlug(mantle) : "";
+    // L'identità resta quella aperta (es. Captain America di John Walker, che nel nome ha solo U.S. Agent).
+    // Cambia solo se è stata davvero rinominata nel campo "Identità".
+    const edited = mantleKey.split("@")[0];
+    const before = mantleNamesOf(prev).map(mantleSlug), after = mantleNamesOf({ ...obj, name }).map(mantleSlug);
+    let slug = edited;
+    if (before.includes(edited) && !after.includes(edited)) {
+      const fresh = after.filter((x) => !before.includes(x));
+      slug = fresh[0] || after[before.indexOf(edited)] || "";
+    }
     if (slug) extra.id = `${slug}@${id}`;
     mantles = [...state.mantles.filter((x) => x.id !== mantleKey && x.id !== extra.id), extra];
     goTo = slug ? `#/identita/${slug}/${id}` : `#/personaggio/${id}`;

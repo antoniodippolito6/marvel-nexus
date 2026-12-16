@@ -592,6 +592,12 @@ export function applyAdditions(state, list = ADDITIONS) {
       const fresh = { photo: "", bio: "", ...c, works, roles };
       next.characters.push(fresh); charById.set(c.id, fresh); stats.characters++;
     }
+    // characterUpdates: { id: { campo: [valore vecchio, valore nuovo] } } — cambia solo se il campo è ancora quello vecchio (o vuoto).
+    for (const [cid, fields] of Object.entries(add.characterUpdates || {})) {
+      const c = charById.get(cid);
+      if (!c) { missing.push(`${add.id}: personaggio "${cid}" (characterUpdates)`); continue; }
+      for (const [k, [from, to]] of Object.entries(fields)) if (c[k] === from || empty(c[k])) c[k] = to;
+    }
     for (const [cid, works] of Object.entries(add.characterWorks || {})) {
       const c = charById.get(cid);
       if (!c) { missing.push(`${add.id}: personaggio "${cid}" (characterWorks)`); continue; }

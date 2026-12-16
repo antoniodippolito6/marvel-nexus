@@ -144,3 +144,5 @@ Non mettere nel repository chiavi, password o backup dei dati (vedi .gitignore).
   Protagonista o Comprimario. Tienine conto quando scrivi `works` di un evento e i `roles`.
 - Proposte rimandate da Antonio (non farle senza che lo chieda): importazione automatica di una nuova opera da TMDB
   (cast → personaggi, collegamenti suggeriti) e lista "In arrivo" delle prossime uscite Marvel.
+
+- In aggiunte.js, `characterUpdates: { id: { campo: [vecchio, nuovo] } }` corregge un campo di un personaggio esistente solo se vale ancora il valore vecchio (o è vuoto).

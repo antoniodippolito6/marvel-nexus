@@ -9,6 +9,16 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.11.0 — 16/12/2026
+- 69 personaggi secondari aggiunti nelle opere che ne avevano meno (Morbius, Venom, Kraven, The Wolverine, Logan, X-Men Origins, X-Men: First Class, X-Men, Doctor Strange, Black Widow, Agent Carter, Spider-Man di Raimi e Amazing Spider-Man, Deadpool, Ant-Man, Ms. Marvel, Captain America, Quantumania, Fantastic Four, She-Hulk, Jessica Jones, The Punisher, Luke Cage, Iron Fist, Inhumans, WandaVision, Iron Man 3, Guardians Vol. 2, Far From Home e altre).
+- Flash Thompson e Curt Connors dei film di Raimi collegati come versioni a quelli già presenti.
+
+## 2.10.0 — 16/12/2026
+- Corretto: modificando un'identità indossata da una persona che non la porta nel nome (es. Captain America di John Walker), la foto finiva in un'altra identità (U.S. Agent) e la pagina saltava. Ora resta sull'identità aperta; cambia solo se la rinomini davvero.
+- VisionQuest: Ultron in forma umana (seconda versione di Ultron), Paladin, Tommy Maximoff (Ruaridh Mollica, versione di Tommy), Lisa Molinari / Coat of Arms, Jocasta, E.D.I.T.H., F.R.I.D.A.Y., D.U.M.-E, U, Raza; J.A.R.V.I.S. aggiunto alla serie (James D'Arcy).
+- Altri personaggi: P. Cleary, Eric Williams, Sharon Davis, Skully, Biscuits, Slug, Ronnie Williams, Roxy, Anton Mogart, Ammit, Wendy Spector, Jovan, Leonard Samson.
+- aggiunte.js: nuovo campo characterUpdates (cambia un campo solo se è ancora il valore vecchio).
+
 ## 2.9.4 — 14/12/2026
 - Le identità (eroi e villain) si modificano con lo stesso editor a sezioni dei personaggi. Foto e descrizione sono quelle dell'identità in quella versione; il resto è della persona che la indossa.
 - Biografia completa anche nella pagina dell'identità.
