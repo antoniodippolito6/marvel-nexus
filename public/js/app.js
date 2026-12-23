@@ -9,7 +9,7 @@ import {
   BRANCHES, BRANCH_GROUPS, SAGAS, MCU_ORDER, WORK_TYPES, ROLE_OPTIONS, REL_KINDS, DEFAULT_BRANCH, SCHEMA_VERSION,
   INITIAL_DATA, esc, isHttpUrl, compareIt, newId, branchStyle, branchLabel, yearOf, titleOf,
   sortWorks, sortByStory, plainState, cloneState, migrate, computeCatalogMerge, validateImported, normalize,
-  pendingAdditions, applyAdditions, mantleSlug, mantleNamesOf, heroFaces, personName, buildCollections, withCollections, unifyDuplicates, needsSplitFix, repairSplit, finishSplitFix, MERGED, MANTLE_ALIAS
+  pendingAdditions, applyAdditions, mantleSlug, mantleNamesOf, heroFaces, personName, buildCollections, withCollections, fixDefaultUniverse, unifyDuplicates, needsSplitFix, repairSplit, finishSplitFix, MERGED, MANTLE_ALIAS
 } from "./data.js";
 import { initGraph, updateGraph, relayout, focusNode, select as selectNode, linksOf } from "./graph.js";
 import { findPoster, findPhoto, actorName } from "./tmdb.js";
@@ -613,27 +613,23 @@ function viewOpera(id) {
     </div>`;
 }
 
-// Un personaggio per riga, divisi per universo: prima Terra-616, poi gli altri dal più popolato.
+// Un personaggio per riga, in ordine alfabetico; il menu accanto alla ricerca filtra per universo.
 function filteredCharacters() {
   const tokens = tokensOf(ui.charQuery);
   return state.characters.filter((c) => !tokens.length
     || matchesAll(normalize([c.name, heroNames(c), c.alias, c.realName, c.universe, c.actor].join(" ")), tokens));
 }
+/** Universi per il menu: prima Terra-616, poi le altre Terre dalla più popolata, in fondo i luoghi senza numero. */
 function byUniverse(list) {
   const groups = new Map();
   for (const c of list) { const u = universeGroup(c); if (!groups.has(u)) groups.set(u, []); groups.get(u).push(c); }
   const rank = (u, l) => (u === "Terra-616" ? -1e6 : u.startsWith("Terra-") ? -l.length : 1e6 - l.length);
-  return [...groups].sort((a, b) => rank(...a) - rank(...b) || compareIt(a[0], b[0])).map(([u, l]) => [u, l.sort(byName)]);
+  return [...groups].sort((a, b) => rank(...a) - rank(...b) || compareIt(a[0], b[0])).map(([u, l]) => [u, l.length]);
 }
 function charGridHtml() {
-  const all = byUniverse(filteredCharacters());
-  const groups = ui.charUniverse === "all" ? all : all.filter(([u]) => u === ui.charUniverse);
-  const total = groups.reduce((n, [, l]) => n + l.length, 0);
-  return `<p class="muted small">${total} personaggi</p>
-    ${groups.map(([u, l]) => `<section class="universe">
-      <div class="universe-head"><h2>${esc(u)}</h2><span class="muted">${l.length}</span></div>
-      <div class="char-grid">${l.map((c) => charCard(c)).join("")}</div>
-    </section>`).join("") || empty(ui.charUniverse === "all" ? "Nessun personaggio trovato." : `Nessun personaggio trovato in ${ui.charUniverse}.`)}`;
+  const list = filteredCharacters().filter((c) => ui.charUniverse === "all" || universeGroup(c) === ui.charUniverse).sort(byName);
+  return `<p class="muted small list-count">${list.length} personaggi</p>
+    <div class="char-grid">${list.map((c) => charCard(c)).join("") || empty(ui.charUniverse === "all" ? "Nessun personaggio trovato." : `Nessun personaggio trovato in ${ui.charUniverse}.`)}</div>`;
 }
 const charTabs = (tab) => `<nav class="seg" aria-label="Personaggi e raccolte">
     <a href="#/personaggi" class="${tab === "all" ? "is-active" : ""}" ${tab === "all" ? 'aria-current="page"' : ""}>Tutti</a>
@@ -641,7 +637,8 @@ const charTabs = (tab) => `<nav class="seg" aria-label="Personaggi e raccolte">
   </nav>`;
 
 function viewPersonaggi() {
-  const universes = byUniverse([...state.characters]).map(([u]) => u);
+  const universes = byUniverse(state.characters);
+  if (ui.charUniverse !== "all" && !universes.some(([u]) => u === ui.charUniverse)) ui.charUniverse = "all";
   return `
     <div class="page">
       <div class="page-head">
@@ -649,13 +646,16 @@ function viewPersonaggi() {
         <button class="btn btn-ghost" data-action="new-char">${I.plus}<span>Nuovo</span></button>
       </div>
       ${charTabs("all")}
-      <label class="search-field">
-        ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)}
-        <input type="search" id="charSearch" placeholder="Nome, identità o universo…" value="${esc(ui.charQuery)}" autocomplete="off" aria-label="Cerca personaggi">
-        ${clearBtn("charSearch", ui.charQuery)}
-      </label>
-      <div class="chips scroll-x" role="group" aria-label="Universo" data-scroll-key="universi">
-        ${chip("Tutti", ui.charUniverse === "all", "char-universe", "all")}${universes.map((u) => chip(esc(u), ui.charUniverse === u, "char-universe", u)).join("")}
+      <div class="search-row">
+        <label class="search-field">
+          ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 18)}
+          <input type="search" id="charSearch" placeholder="Nome o identità…" value="${esc(ui.charQuery)}" autocomplete="off" aria-label="Cerca personaggi">
+          ${clearBtn("charSearch", ui.charQuery)}
+        </label>
+        <select id="charUniverse" class="${ui.charUniverse === "all" ? "" : "is-on"}" aria-label="Filtra per universo">
+          <option value="all">Ogni universo</option>
+          ${universes.map(([u, n]) => `<option value="${esc(u)}" ${u === ui.charUniverse ? "selected" : ""}>${esc(u)} (${n})</option>`).join("")}
+        </select>
       </div>
       <div id="charGrid">${charGridHtml()}</div>
     </div>`;
@@ -1312,7 +1312,7 @@ function editChar(id, preWorks = [], preset = null, mantle = null) {
         ${field("Interprete", `<input id="cActor" value="${esc(d.actor || "")}">`)}
       </div>
       <div class="field-row">
-        ${field("Universo", `<input id="cUniverse" list="universeList" value="${esc(d.universe ?? "Terra-616")}" placeholder="Terra-616"><datalist id="universeList">${universes.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>`)}
+        ${field("Universo", `<input id="cUniverse" list="universeList" value="${esc(d.universe || "")}" placeholder="Es. Terra-616"><datalist id="universeList">${universes.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>`)}
         ${field("Stato", `<input id="cStatus" value="${esc(d.status || "")}" placeholder="Vivo, Deceduto (…)">`)}
       </div>
       ${field("Saga, fase o universo", `<select id="cBranch">${branchOptions(d.branch || DEFAULT_BRANCH)}</select>`)}
@@ -1845,7 +1845,6 @@ const ACTIONS = {
   "char-collections": (el) => openCharCollections(el.dataset.id),
   "map-select": (el) => focusNode(el.dataset.id),
   "photo-pick": (el) => { ui.photoPick[el.dataset.id] = el.dataset.url; render({ keepScroll: true }); },
-  "char-universe": (el) => { ui.charUniverse = el.dataset.value; render({ keepScroll: true }); },
   "back": (el) => { if (sessionStorage.getItem("mn.nav")) history.back(); else location.hash = el.dataset.fallback; },
   "scroll-to": (el) => $(el.dataset.target)?.scrollIntoView({ behavior: "smooth", block: "start" }),
   "new-work": () => editWork(null),
@@ -1951,6 +1950,7 @@ document.addEventListener("input", (e) => {
 const debouncedSearch = debounce(() => render({ keepScroll: true }), 150);
 const debouncedMap = debounce(() => { $("mapCount").textContent = `${updateGraph(state, { filter: ui.mapFilter, search: ui.mapSearch, charId: ui.mapChar }, true)} titoli`; }, 200);
 document.addEventListener("change", (e) => {
+  if (e.target.id === "charUniverse") { ui.charUniverse = e.target.value; render({ keepScroll: true }); return; }
   const box = e.target.closest?.("input[data-col]");
   if (box) setMember(box.dataset.col, box.dataset.char, box.checked);
 });
@@ -2089,6 +2089,9 @@ function afterLoad() {
     const joined = unifyDuplicates(next, version);
     if (joined.merged.length) { next = joined.next; notes.push(`${joined.merged.length} doppioni uniti`); }
     else if (version < SCHEMA_VERSION) next = joined.next;
+    const uni = fixDefaultUniverse(next);
+    next = uni.next;
+    if (uni.fixed.length) notes.push(`Universo corretto per ${uni.fixed.length} personaggi: ${uni.fixed.slice(0, 5).map((c) => `${personName(c)} (${c.universe})`).join(", ")}${uni.fixed.length > 5 ? "…" : ""}`);
     next = withCollections(next);
     if (next !== state || catalogHasPersonal() || !isSplit()) {
       migrationDone = true;

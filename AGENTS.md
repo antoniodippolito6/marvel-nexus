@@ -84,7 +84,7 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
   - Le foto sono quelle dell'attore (TMDB): `photo` è la principale, `photos: [url…]` le altre della galleria;
     `photoManual: true` = scelta a mano, non va mai sostituita.
   - **Un personaggio = una persona in un universo** (dalla 3.0.0). I tre Peter Parker sono tre schede. L'universo è sempre visibile e
-    l'elenco è diviso per universo; il nome NON contiene precisazioni tra parentesi ("(Raimi)"). Non unire mai schede in base al nome.
+    l'elenco è unico e alfabetico, con un menu che filtra per universo; il nome NON contiene precisazioni tra parentesi ("(Raimi)"). Non unire mai schede in base al nome.
     Attori diversi dello stesso personaggio nella stessa Terra (X-Men Fox) = una scheda sola. Gli attori non si mostrano negli elenchi.
   - **Identità** (Spider-Man, Iron Man…): la parte del nome dopo « / » ("Peter Parker / Spider-Man"), più `MANTLE_EXTRA` in data.js
     (Sam Wilson anche Falcon…). `heroFaces(c)` dà l'elenco. Nella scheda si alternano con la persona: `#/personaggio/<id>/<slug>`.

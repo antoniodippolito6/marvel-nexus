@@ -9,6 +9,11 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 3.0.1 — 23/12/2026
+- Elenco Personaggi di nuovo unico, in ordine alfabetico; menu per universo accanto alla ricerca.
+- Corretti una volta sola i personaggi finiti per errore su Terra-616 (es. Miles Morales → Terra-1610, Gwen Stacy → Terra-65): l'editor scriveva "Terra-616" da solo quando l'universo mancava. Ora il campo resta vuoto.
+- Star-Lord (T'Challa) su Terra-21818 e Infinity Ultron su Terra-29929.
+
 ## 3.0.0 — 23/12/2026
 - Una scheda per ogni personaggio: una persona in un universo. I tre Peter Parker sono tre schede, con la Terra sempre visibile.
 - Persona e identità nella stessa scheda, una alla volta: un selettore cambia foto, descrizione e poteri (Sam Wilson: Captain America, Falcon, Sam Wilson).

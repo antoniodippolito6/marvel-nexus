@@ -738,6 +738,40 @@ export function fixUniverses(state) {
   return { ...state, characters };
 }
 
+// Fino alla 3.0.0 l'editor scriveva da solo "Terra-616" nelle schede senza universo: bastava salvarle.
+const UNIVERSE_FIX = "fix-2026-12-universi";
+// Film che stanno tutti in un solo universo: servono per le schede create a mano.
+const WORK_UNIVERSE = {
+  raimi1: "Terra-96283", raimi2: "Terra-96283", raimi3: "Terra-96283", tasm1: "Terra-120703", tasm2: "Terra-120703",
+  venom1: "Terra-688", venom2: "Terra-688", venom3: "Terra-688", morbius: "Terra-688", mweb: "Terra-688", kraven: "Terra-688",
+  x1: "Terra-10005", x2: "Terra-10005", x3: "Terra-10005", xfc: "Terra-10005", xdofp: "Terra-10005", xapoc: "Terra-10005", xdp: "Terra-10005",
+  wolv1: "Terra-10005", wolv2: "Terra-10005", logan: "Terra-10005", dp1: "Terra-10005", dp2: "Terra-10005", newmut: "Terra-10005",
+  xm97: "Terra-92131", yfnsp: "Terra-86445", f4_25: "Terra-828"
+};
+/** Una volta sola: chi è su Terra-616 (o senza universo) ma nel catalogo sta altrove torna al suo universo. */
+export function fixDefaultUniverse(state) {
+  if ((state.appliedAdditions || []).includes(UNIVERSE_FIX)) return { next: state, fixed: [] };
+  const catalog = catalogById();
+  const twins = [...catalog.values()];
+  const fixed = [];
+  const characters = state.characters.map((c) => {
+    if (!["", "616"].includes(universeKey(c.universe))) return c;
+    const own = catalog.get(c.id);
+    let right = own?.universe || "";
+    if (!own) {
+      // Creata a mano: stesso personaggio negli stessi film, oppure film di un solo universo.
+      const same = [...new Set(twins.filter((t) => personKey(t.name) === personKey(c.name) && (t.works || []).some((w) => (c.works || []).includes(w))).map((t) => t.universe))];
+      const films = [...new Set((c.works || []).map((w) => WORK_UNIVERSE[w] || "?"))];
+      right = same.length === 1 ? same[0] : films.length === 1 && films[0] !== "?" ? films[0] : "";
+    }
+    if (!right || right === c.universe || (c.universe && /^Terra-616(?!\w)/.test(right))) return c;
+    const out = { ...c, universe: right };
+    fixed.push(out);
+    return out;
+  });
+  return { next: { ...state, characters, appliedAdditions: [...(state.appliedAdditions || []), UNIVERSE_FIX] }, fixed };
+}
+
 // Segno lasciato nei dati quando le unioni sbagliate della 2.14.0 sono state controllate.
 const SPLIT_FIX = "fix-2026-12-unioni";
 const markFixed = (state) => ({ ...state, appliedAdditions: [...new Set([...(state.appliedAdditions || []), SPLIT_FIX])] });

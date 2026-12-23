@@ -254,6 +254,12 @@ export const ADDITIONS = [
   } },
   // Poteri scritti per esteso (js/heroes.js).
   { id: "2026-12-eroi", description: "Poteri completi di eroi e villain", powerUpdates: POWERS },
+  // Numeri di universo ricontrollati sulle fonti.
+  { id: "2026-12-universi", description: "Universi di What If…? con un numero noto", characterUpdates: {
+    c_tchalla_starlord: { universe: ["What If…?", "Terra-21818"] },
+    c_infinity_ultron: { universe: ["What If…?", "Terra-29929"] },
+    c_white_vision: { universe: ["Terra-616 (Westview)", "Terra-616"] }
+  } },
   // Esempio (lasciato commentato):
   // {
   //   id: "2027-05-avengers-secret-wars",
