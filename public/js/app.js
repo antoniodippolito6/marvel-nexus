@@ -1,13 +1,14 @@
 // Marvel Nexus — app: stato, sincronizzazione, pagine, editor e navigazione.
 import {
-  auth, mapDocRef, accessDocRef, userDocRef, OWNER_UID, setDoc, getDoc, onSnapshot, serverTimestamp,
+  auth, accessDocRef, userDocRef, OWNER_UID, setDoc, getDoc, onSnapshot, serverTimestamp,
   onAuthStateChanged, login, logout, redirectResult
 } from "./firebase.js";
+import { watchCatalog, writeCatalog, isSplit, listBackups, saveBackup, readBackup } from "./storage.js";
 import {
   BRANCHES, BRANCH_GROUPS, SAGAS, MCU_ORDER, WORK_TYPES, ROLE_OPTIONS, REL_KINDS, DEFAULT_BRANCH, SCHEMA_VERSION,
   INITIAL_DATA, esc, isHttpUrl, compareIt, newId, branchStyle, branchLabel, isPhase, macroGroup, yearOf, titleOf,
   sortWorks, sortByStory, plainState, cloneState, variantsOf, variantGroups, buildMantles, migrate, computeCatalogMerge, validateImported, normalize,
-  pendingAdditions, applyAdditions, mantleSlug, mantleNamesOf
+  pendingAdditions, applyAdditions, mantleSlug, mantleNamesOf, unifyDuplicates, MERGED, MANTLE_ALIAS, personKey
 } from "./data.js";
 import { initGraph, updateGraph, relayout, focusNode, select as selectNode, linksOf } from "./graph.js";
 import { findPoster, findPhoto, actorName } from "./tmdb.js";
@@ -33,7 +34,8 @@ const OWNER_ACTIONS = new Set([
   "new-char", "new-char-for-work", "edit-char", "save-char", "delete-char", "new-variant", "link-variant", "unlink-variant",
   "new-event", "edit-event", "save-event", "delete-event",
   "tmdb-save-key", "tmdb-run", "tmdb-work", "tmdb-char",
-  "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle"
+  "import", "integrate", "restore-local", "access-add", "access-remove", "edit-mantle",
+  "cloud-save", "cloud-restore", "cloud-download"
 ]);
 
 const ui = {
@@ -77,7 +79,8 @@ function describeError(err) {
   switch (err?.code) {
     case "permission-denied": return "Permesso negato: questo account non può modificare i dati.";
     case "unavailable": return "Server non raggiungibile: riprova quando sei online.";
-    case "resource-exhausted": return "Limite di Firestore raggiunto (documento troppo grande).";
+    case "resource-exhausted": return "Limite giornaliero di Firestore raggiunto: riprova domani.";
+    case "invalid-argument": return "Salvataggio rifiutato: dati non validi o troppo grandi.";
     default: return `Errore: ${err?.message || err}`;
   }
 }
@@ -144,7 +147,7 @@ function saveWatched(watched) {
 }
 
 /** Salva catalogo (solo il proprietario) ed eventualmente i dati personali. */
-function saveState(next, { reason = "modifica", forceBackup = false } = {}) {
+function saveState(next, { reason = "modifica", forceBackup = false, forceCloud = false } = {}) {
   if (!isOwner()) { toast("Il catalogo lo può modificare solo Antonio.", "error"); return Promise.resolve(false); }
   pushLocalBackup(reason, forceBackup);
   const prev = state;
@@ -157,13 +160,39 @@ function saveState(next, { reason = "modifica", forceBackup = false } = {}) {
   return (async () => {
     // Prima i dati personali, poi il catalogo: così i visti non si perdono mai durante lo spostamento.
     if (personalChanged) await writePersonal();
-    await setDoc(mapDocRef, payload);
+    // Passando al salvataggio in più parti, prima metto al sicuro i dati com'erano: senza copia non procedo.
+    const before = prev.nodes.length ? cloudCopy(prev) : null;
+    if (!isSplit() && before) { await saveBackup(before, "passaggio al nuovo salvataggio"); lastCloudBackup = Date.now(); }
+    else if (before && forceCloud) { await saveBackup(before, reason); lastCloudBackup = Date.now(); }
+    else if (before) autoCloudBackup(before, reason);
+    await writeCatalog(payload);
     return true;
   })().catch((err) => {
     console.error("Salvataggio non riuscito:", err);
     toast(describeError(err), "error");
     return false;
   });
+}
+
+/* ---- Copie online: una al giorno, prima della prima modifica ---- */
+let lastCloudBackup = null; // null = non ancora letto
+const dayOf = (ts) => new Date(ts).toDateString();
+/** Contenuto di una copia: solo il catalogo, senza visti e chiave TMDB (che sono dati personali). */
+function cloudCopy(s) {
+  const { watched: _w, ...rest } = cloneState(s);
+  rest.settings = { ...rest.settings }; delete rest.settings.tmdbKey;
+  return { ...rest, schemaVersion: SCHEMA_VERSION };
+}
+async function autoCloudBackup(copy, reason) {
+  try {
+    if (lastCloudBackup === null) lastCloudBackup = (await listBackups())[0]?.ts || 0;
+    if (lastCloudBackup && dayOf(lastCloudBackup) === dayOf(Date.now())) return;
+    lastCloudBackup = Date.now();
+    await saveBackup(copy, reason);
+  } catch (err) {
+    lastCloudBackup = null;
+    console.warn("Copia online non riuscita:", err);
+  }
 }
 
 function downloadJson(data, filename) {
@@ -228,6 +257,12 @@ function rankOf(primary, secondary, q, tokens) {
   if (matchesAll(p, tokens)) return p.startsWith(q) ? 30 : (new RegExp(`(^|[\\s/(.'-])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(p) ? 20 : 10);
   return matchesAll(`${p} ${normalize(secondary)}`, tokens) ? 1 : -1;
 }
+/** Un personaggio con più versioni compare una volta sola: si apre la versione cercata (es. "Garfield") o la principale. */
+function onePerPerson(list) {
+  const found = new Map();
+  for (const c of list) { const p = primaryOf(c); if (!found.has(p.id)) found.set(p.id, []); found.get(p.id).push(c); }
+  return [...found].map(([pid, cs]) => cs.find((c) => c.id === pid) || cs[0]);
+}
 function searchAll(raw) {
   const tokens = tokensOf(raw);
   if (!tokens.length) return null;
@@ -236,7 +271,7 @@ function searchAll(raw) {
     .sort((a, b) => (b.r - a.r) || compareIt(nameOf(a.x), nameOf(b.x))).map((o) => o.x);
   return {
     mantles: pick([...mantles().bySlug.values()], (m) => rankOf(m.name, wearersOf(m).map((c) => c.name).join(" "), q, tokens), (m) => m.name),
-    characters: pick(state.characters, (c) => rankOf(c.name, [c.alias, c.realName, c.actor, c.universe].join(" "), q, tokens), (c) => c.name),
+    characters: onePerPerson(pick(state.characters, (c) => rankOf(c.name, [c.alias, c.realName, c.actor, c.universe].join(" "), q, tokens), (c) => c.name)),
     works: pick(state.nodes, (w) => {
       const r = rankOf(w.label, [w.type, w.storyYear, branchLabel(w.branch)].join(" "), q, tokens);
       return r >= 0 ? r : (q.length >= 4 && matchesAll(normalize(w.notes), tokens) ? 0 : -1);
@@ -251,7 +286,7 @@ function mantles() {
   if (mantleMemo.chars !== state.characters) mantleMemo = { chars: state.characters, data: buildMantles(state.characters) };
   return mantleMemo.data;
 }
-const mantleById = (id) => mantles().bySlug.get(id) || null;
+const mantleById = (id) => mantles().bySlug.get(id) || mantles().bySlug.get(MANTLE_ALIAS[id]) || null;
 const mantlesOfChar = (c) => (mantles().byChar.get(c.id) || []).map(mantleById).filter(Boolean);
 const mantleExtra = (id) => state.mantles.find((m) => m.id === id) || { id };
 const firstYear = (c) => Math.min(9999, ...(c.works || []).map(work).filter(Boolean).map(yearOf));
@@ -617,7 +652,7 @@ function viewPersonaggi() {
 }
 
 function viewPersonaggio(id) {
-  const c = char(id);
+  const c = char(id) || char(MERGED[id]); // i vecchi link alle schede unite portano a quella rimasta
   if (!c) return notFound("Personaggio non trovato");
   const n = splitName(c);
   const s = branchStyle(c.branch);
@@ -683,7 +718,7 @@ function viewPersonaggio(id) {
           <h1 class="char-name">${esc(n.main)}</h1>
           ${mantlesOfChar(c).length ? `<div class="char-sub char-sub-links">${mantleLinks(c)}</div>` : n.sub ? `<div class="char-sub">${esc(n.sub)}</div>` : ""}
           ${c.alias ? `<div class="char-alias muted">${esc(c.alias)}</div>` : ""}
-          ${group ? `<nav class="variant-tabs scroll-x" aria-label="Versioni del personaggio">${group.map(char).filter(Boolean).map((v) => {
+          ${group ? `<nav class="variant-tabs" aria-label="Versioni del personaggio">${group.map(char).filter(Boolean).map((v) => {
             const l = variantLabel(v, group);
             return `<a class="variant-tab ${v.id === c.id ? "is-active" : ""}" href="#/personaggio/${esc(v.id)}" ${v.id === c.id ? 'aria-current="page"' : ""}>
               <b>${esc(l.universe)}</b>${l.second ? `<span>${esc(l.second)}</span>` : ""}</a>`;
@@ -757,13 +792,14 @@ function viewPersonaggio(id) {
 function viewIdentita(id, wearerId) {
   const m = mantleById(id);
   if (!m) return notFound("Identità non trovata");
+  id = m.id;
   const ws = wearersOf(m);
-  const c = ws.find((x) => x.id === wearerId) || ws[0];
+  const c = ws.find((x) => x.id === wearerId || x.id === MERGED[wearerId]) || ws[0];
   const key = `${id}@${c.id}`;
   const ex = { ...mantleExtra(id), ...Object.fromEntries(Object.entries(mantleExtra(key)).filter(([, v]) => v && (!Array.isArray(v) || v.length))) };
   const tint = branchStyle(c.branch).color;
   const works = sortWorks((c.works || []).map(work).filter(Boolean), state.nodes);
-  const tabs = ws.length > 1 ? `<nav class="variant-tabs scroll-x" aria-label="Versioni dell'identità">${ws.map((v) => {
+  const tabs = ws.length > 1 ? `<nav class="variant-tabs" aria-label="Versioni dell'identità">${ws.map((v) => {
       const l = variantLabel(v, ws.map((x) => x.id));
       return `<a class="variant-tab ${v.id === c.id ? "is-active" : ""}" href="#/identita/${esc(id)}/${esc(v.id)}" ${v.id === c.id ? 'aria-current="page"' : ""}>
         <b>${esc(l.universe)}</b>${l.second ? `<span>${esc(l.second)}</span>` : ""}</a>`;
@@ -842,7 +878,7 @@ function viewCerca() {
     const section = (title, n, html) => n ? `<section class="block"><div class="block-head"><h2>${title}</h2><span class="muted">${n}</span></div>${html}</section>` : "";
     results = count ? `
       ${section("Opere", r.works.length, `<div class="scroller">${r.works.slice(0, 30).map(workCard).join("")}</div>`)}
-      ${section("Personaggi", r.characters.length, `<div class="char-grid">${r.characters.slice(0, 60).map((c) => charCard(c)).join("")}</div>`)}
+      ${section("Personaggi", r.characters.length, `<div class="char-grid">${r.characters.slice(0, 60).map((c) => charCard(c, undefined, { group: true })).join("")}</div>`)}
       ${section("Identità", r.mantles.length, `<div class="char-grid">${r.mantles.slice(0, 30).map(mantleCard).join("")}</div>`)}
       ${section("Eventi", r.events.length, `<div class="event-grid">${r.events.slice(0, 20).map(eventCard).join("")}</div>`)}`
       : `<p class="muted">Nessun risultato per «${esc(ui.searchQuery.trim())}».</p>`;
@@ -1576,6 +1612,12 @@ function openData() {
       </div>
     </section>
     <section class="panel">
+      <h3 class="label">Copie di sicurezza online</h3>
+      <p class="muted small">Una al giorno, salvata da sola prima della prima modifica: restano le ultime 10 e le trovi da qualsiasi computer o telefono. Le spunte "visto" non sono comprese.</p>
+      <div id="cloudList" class="rows"><p class="muted small">Carico l'elenco…</p></div>
+      <div class="row-actions"><button class="btn btn-outline" data-action="cloud-save">Salva una copia adesso</button></div>
+    </section>
+    <section class="panel">
       <h3 class="label">Backup automatici su questo dispositivo</h3>
       <p class="muted small">Gli ultimi 5 stati, salvati prima delle modifiche (al massimo uno ogni 10 minuti, sempre prima di eliminazioni e import).</p>
       <div class="rows">${list.map((b, i) => `
@@ -1593,6 +1635,50 @@ function openData() {
       <button class="btn btn-outline" data-action="integrate">Integra catalogo</button>
     </section>`);
   loadAccessList();
+  loadCloudList();
+}
+
+/* ---- Copie online (solo proprietario) ---- */
+async function loadCloudList() {
+  let html;
+  try {
+    html = (await listBackups()).map((b) => `
+      <div class="row">
+        <span><b>${esc(fmtDate(b.ts))}</b><br><span class="muted small">Prima di: ${esc(b.reason)} · ${Number(b.characters) || 0} personaggi</span></span>
+        <span class="row-actions">
+          <button class="btn btn-ghost small" data-action="cloud-download" data-slot="${esc(b.slot)}">Scarica</button>
+          <button class="btn btn-outline small" data-action="cloud-restore" data-slot="${esc(b.slot)}" data-when="${esc(fmtDate(b.ts))}">Ripristina</button>
+        </span>
+      </div>`).join("") || empty("Nessuna copia online per ora.");
+  } catch (err) {
+    console.warn("Copie online non lette:", err);
+    html = `<p class="muted small">Elenco non disponibile: serve la connessione.</p>`;
+  }
+  const box = $("cloudList");
+  if (box) box.innerHTML = html;
+}
+async function cloudSave() {
+  try {
+    await saveBackup(cloudCopy(state), "copia manuale");
+    lastCloudBackup = Date.now();
+    toast("Copia online salvata");
+  } catch (err) { toast(describeError(err), "error"); }
+  loadCloudList();
+}
+async function cloudDownload(slot) {
+  try { downloadJson(backupPayload(await readBackup(slot)), `marvel-nexus_online_${fileStamp()}.json`); }
+  catch (err) { toast(describeError(err), "error"); }
+}
+async function cloudRestore(slot, when) {
+  if (!confirm(`Ripristinare il catalogo com'era il ${when}? Le tue spunte "visto" restano. Lo stato attuale viene prima salvato in una copia.`)) return;
+  try {
+    const old = await readBackup(slot);
+    await saveBackup(cloudCopy(state), "ripristino di una copia");
+    const data = plainState({ ...old, watched: state.watched, settings: { ...(old.settings || {}), tmdbKey: state.settings.tmdbKey || "" } });
+    const from = old.schemaVersion || 1;
+    const next = unifyDuplicates(from < SCHEMA_VERSION ? migrate(data, from).next : data, from).next;
+    if (await saveState(next, { reason: "ripristino di una copia online", forceBackup: true })) { closeSheet(); toast("Catalogo ripristinato"); }
+  } catch (err) { toast(describeError(err), "error"); }
 }
 
 /* ---- Amici con accesso (solo proprietario) ---- */
@@ -1723,6 +1809,9 @@ const ACTIONS = {
   "export": () => { downloadJson(backupPayload(state), `marvel-nexus-backup-${fileStamp()}.json`); toast("Backup scaricato"); },
   "import": () => $("importFile").click(),
   "integrate": integrateCatalog,
+  "cloud-save": () => cloudSave(),
+  "cloud-download": (el) => cloudDownload(el.dataset.slot),
+  "cloud-restore": (el) => cloudRestore(el.dataset.slot, el.dataset.when),
   "restore-local": (el) => {
     const b = readLocalBackups()[Number(el.dataset.index)];
     if (!b || !confirm(`Ripristinare il backup del ${fmtDate(b.ts)}? I dati attuali verranno sostituiti.`)) return;
@@ -1811,7 +1900,7 @@ function topItems() {
   const items = [
     ...r.works.slice(0, 4).map((w) => ({ href: `#/opera/${w.id}`, label: titleOf(w), meta: `${w.type}${yearOf(w) !== 9999 ? " · " + yearOf(w) : ""}`, kind: "Opera" })),
     ...r.mantles.slice(0, 3).map((m) => ({ href: `#/identita/${m.id}`, label: m.name, meta: [...new Set(wearersOf(m).map((c) => splitName(c).main))].slice(0, 3).join(", "), kind: "Identità" })),
-    ...r.characters.slice(0, 5).map((c) => ({ href: `#/personaggio/${c.id}`, label: splitName(c).main, meta: [splitName(c).sub, isVariant(c) ? c.universe : "", c.actor].filter(Boolean).join(" · "), kind: "Personaggio" })),
+    ...r.characters.slice(0, 5).map((c) => ({ href: `#/personaggio/${c.id}`, label: splitName(c).main, meta: [splitName(c).sub, isVariant(c) ? `${groupOf(c).length} versioni` : c.actor].filter(Boolean).join(" · "), kind: "Personaggio" })),
     ...r.events.slice(0, 2).map((e) => ({ href: `#/evento/${e.id}`, label: e.name, meta: e.when || "", kind: "Evento" }))
   ];
   const total = r.works.length + r.mantles.length + r.characters.length + r.events.length;
@@ -1932,10 +2021,13 @@ function afterLoad() {
         stats.edges && `${stats.edges} collegamenti`, stats.events && `${stats.events} eventi`].filter(Boolean);
       notes.push(parts.length ? `Catalogo aggiornato: ${parts.join(", ")}` : "Catalogo aggiornato");
     }
-    if (next !== state || catalogHasPersonal()) {
+    const joined = unifyDuplicates(next, version);
+    if (joined.merged.length) { next = joined.next; notes.push(`${joined.merged.length} doppioni uniti`); }
+    else if (version < SCHEMA_VERSION) next = joined.next;
+    if (next !== state || catalogHasPersonal() || !isSplit()) {
       migrationDone = true;
-      saveState(next, { reason: next !== state ? "aggiornamento del catalogo" : "separazione dei dati personali", forceBackup: true });
-      if (notes.length) toast(notes.join(" · "));
+      saveState(next, { reason: "aggiornamento del catalogo", forceBackup: true, forceCloud: version < SCHEMA_VERSION })
+        .then((ok) => { if (ok && notes.length) toast(notes.join(" · ")); });
       return;
     }
   }
@@ -1943,24 +2035,21 @@ function afterLoad() {
 }
 
 function subscribe() {
+  lastCloudBackup = null;
   const onError = (err) => {
     console.error("Errore Firestore:", err);
     setSync(false);
     if (err.code === "permission-denied") showAuth("denied", currentUser?.email || "");
     else toast(describeError(err), "error");
   };
-  unsubscribe = onSnapshot(mapDocRef, { includeMetadataChanges: true }, (snap) => {
-    setSync(!snap.metadata.fromCache);
-    if (!snap.exists()) {
-      if (!snap.metadata.fromCache && isOwner()) {
-        setDoc(mapDocRef, catalogPayload(cloneState(INITIAL_DATA))).catch((err) => toast(describeError(err), "error"));
-      }
-      return;
-    }
-    catalogData = snap.data();
-    catalogFromServer = !snap.metadata.fromCache;
-    afterLoad();
-  }, onError);
+  unsubscribe = watchCatalog({
+    onSync: setSync,
+    onError,
+    onMissing: () => {
+      if (isOwner()) writeCatalog(catalogPayload(cloneState(INITIAL_DATA))).catch((err) => toast(describeError(err), "error"));
+    },
+    onData: (data, fromServer) => { catalogData = data; catalogFromServer = fromServer; afterLoad(); }
+  });
   unsubUser = onSnapshot(userDocRef(currentUser.uid), (snap) => {
     if (!snap.exists() && snap.metadata.fromCache) return; // aspetto la risposta del server
     const d = snap.exists() ? snap.data() : {};

@@ -5,6 +5,7 @@ import { REVISION_V5 } from "./revision_v5.js";
 import { PROFILES, VARIANT_GROUPS } from "./profiles.js";
 import { CHRONO, EVENTS } from "./timeline.js";
 import { ADDITIONS } from "./aggiunte.js";
+import { sameNameGroups, personKey, MERGED, mergeDuplicates, hasKnownDuplicates } from "./duplicates.js";
 import { TITLES_EN, NAMES_EN, SPLITS, SPLIT_GROUPS, englishText } from "./english.js";
 
 /* ---------------- Gruppi, fasi e colori ---------------- */
@@ -54,7 +55,9 @@ const LEGACY_PHASEABLE = new Set(["infinity", "multiverse_mcu", "animation"]);
 // 8 = universo Sony = Terra-688, correzioni (Jessica Drew Terra-404, Mac Gargan / Scorpione)
 // 9 = titoli e nomi in inglese, versioni separate dei personaggi Fox (english.js)
 // 10 = ripristino dei personaggi del catalogo mancanti nei dati (es. Beast della Fox), tranne quelli eliminati a mano.
-export const SCHEMA_VERSION = 10;
+// 11 = doppioni uniti (duplicates.js): si applica dopo le aggiunte, in app.js.
+export const SCHEMA_VERSION = 11;
+export { MERGED, personKey };
 
 /* ---------------- Varianti e universi ---------------- */
 // Gruppi di varianti aggiunti dopo la 2.4 (si uniscono a VARIANT_GROUPS di profiles.js quando hanno un membro in comune).
@@ -83,11 +86,13 @@ const EXTRA_VARIANT_GROUPS = [
   ["c_tombstone_mcu", "c_lonnie"]
 ];
 function mergeGroups(groups) {
-  const out = [];
+  let out = [];
   for (const g of groups) {
-    const hit = out.find((o) => g.some((id) => o.includes(id)));
-    if (hit) g.forEach((id) => { if (!hit.includes(id)) hit.push(id); });
-    else out.push([...g]);
+    const hits = out.filter((o) => g.some((id) => o.includes(id)));
+    if (!hits.length) { out.push([...new Set(g)]); continue; }
+    const [first, ...others] = hits;
+    for (const id of [...others.flat(), ...g]) if (!first.includes(id)) first.push(id);
+    out = out.filter((o) => !others.includes(o));
   }
   return out;
 }
@@ -161,7 +166,8 @@ export function variantGroups(characters) {
   const exists = new Set(characters.map((c) => c.id));
   const groups = mergeGroups([
     ...ALL_VARIANT_GROUPS,
-    ...characters.filter((c) => Array.isArray(c.variants) && c.variants.length).map((c) => [...c.variants, c.id])
+    ...characters.filter((c) => Array.isArray(c.variants) && c.variants.length).map((c) => [...c.variants, c.id]),
+    ...sameNameGroups(characters)
   ]).map((g) => g.filter((id) => exists.has(id))).filter((g) => g.length > 1);
   const map = new Map();
   for (const g of groups) for (const id of g) map.set(id, g);
@@ -542,6 +548,15 @@ export function validateImported(obj) {
 export { ADDITIONS };
 const squashTitle = (label) => normalize(titleOf({ label })).replace(/[^a-z0-9]/g, "");
 
+/** Impronta breve di un testo: in nodeTexts/characterUpdates il valore vecchio può essere scritto come "#impronta". */
+export function textHash(text) {
+  let h = 0x811c9dc5;
+  for (const ch of String(text)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `#${h.toString(16)}`;
+}
+// "from" è un valore, un'impronta oppure una lista di valori/impronte accettati.
+const sameAsOld = (current, from) => (Array.isArray(from) ? from : [from]).some((f) => current === f || (typeof current === "string" && textHash(current) === f));
+
 /** Blocchi di aggiunte non ancora applicati a questi dati. */
 export function pendingAdditions(state, list = ADDITIONS) {
   const done = new Set(state.appliedAdditions || []);
@@ -592,11 +607,17 @@ export function applyAdditions(state, list = ADDITIONS) {
       const fresh = { photo: "", bio: "", ...c, works, roles };
       next.characters.push(fresh); charById.set(c.id, fresh); stats.characters++;
     }
+    // nodeTexts: { id: { campo: [valore vecchio, valore nuovo] } } — come characterUpdates, ma per le opere.
+    for (const [id, fields] of Object.entries(add.nodeTexts || {})) {
+      const n = next.nodes.find((x) => x.id === W(id));
+      if (!n) { missing.push(`${add.id}: opera "${id}" (nodeTexts)`); continue; }
+      for (const [k, [from, to]] of Object.entries(fields)) if (sameAsOld(n[k], from) || empty(n[k])) n[k] = to;
+    }
     // characterUpdates: { id: { campo: [valore vecchio, valore nuovo] } } — cambia solo se il campo è ancora quello vecchio (o vuoto).
     for (const [cid, fields] of Object.entries(add.characterUpdates || {})) {
       const c = charById.get(cid);
       if (!c) { missing.push(`${add.id}: personaggio "${cid}" (characterUpdates)`); continue; }
-      for (const [k, [from, to]] of Object.entries(fields)) if (c[k] === from || empty(c[k])) c[k] = to;
+      for (const [k, [from, to]] of Object.entries(fields)) if (sameAsOld(c[k], from) || empty(c[k])) c[k] = to;
     }
     for (const [cid, works] of Object.entries(add.characterWorks || {})) {
       const c = charById.get(cid);
@@ -664,7 +685,10 @@ const MANTLE_SKIP = new Set(["c_kang", "c_mar_vell", "c_varra", "c_toussaint", "
 const MANTLE_RENAME = {
   "Vedova Nera": "Black Widow (Vedova Nera)", "Black Widow": "Black Widow (Vedova Nera)",
   "Occhio di Falco": "Hawkeye (Occhio di Falco)", "Hawkeye": "Hawkeye (Occhio di Falco)",
-  "Steven Grant": null, "Morph (X-Men '97)": "Morph"
+  "Steven Grant": null, "Morph (X-Men '97)": "Morph",
+  // Gli Uomini Ragno degli altri mondi sono versioni di Spider-Man.
+  "Spider-Man Noir": "Spider-Man", "Spider-Man India": "Spider-Man", "Spider-Man 2099": "Spider-Man",
+  "Spider-Punk": "Spider-Man", "Spider-Ham": "Spider-Man", "Scarlet Spider": "Spider-Man"
 };
 // Chi ha indossato un'identità anche se il suo nome non la riporta:
 const MANTLE_EXTRA = {
@@ -673,6 +697,16 @@ const MANTLE_EXTRA = {
 };
 // Lo slug usa solo la parte inglese: "Black Panther (Pantera Nera)" -> "black-panther".
 export const mantleSlug = (name) => normalize(String(name || "").replace(/\s*\([^)]*\)\s*$/, "")).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+/** Vecchi indirizzi di identità confluite in un'altra: "spider-man-noir" -> "spider-man". */
+export const MANTLE_ALIAS = Object.fromEntries(Object.entries(MANTLE_RENAME).filter(([, to]) => to)
+  .map(([from, to]) => [mantleSlug(from), mantleSlug(to)]).filter(([from, to]) => from !== to));
+/** Unisce i doppioni: quelli noti sempre, quelli creati a mano solo passando allo schema 11. */
+export function unifyDuplicates(state, version) {
+  const all = version < 11;
+  if (!all && !hasKnownDuplicates(state)) return { next: state, merged: [] };
+  return mergeDuplicates(state, { all, slugAlias: MANTLE_ALIAS });
+}
 
 /** Nomi delle identità di un personaggio (vuoto se è solo una persona o solo un'identità). */
 export function mantleNamesOf(c) {
@@ -700,6 +734,10 @@ export function buildMantles(characters) {
     if (!bySlug.has(mantleSlug(name))) continue;
     for (const cid of ids) if (exists.has(cid)) add(name, cid);
   }
+  // Se la stessa identità è scritta in più modi, vale quello più usato.
+  const used = new Map();
+  for (const c of characters) for (const n of mantleNamesOf(c)) used.set(n, (used.get(n) || 0) + 1);
+  for (const [n, count] of used) { const m = bySlug.get(mantleSlug(n)); if (m && count > (used.get(m.name) || 0)) m.name = n; }
   return { bySlug, byChar };
 }
 

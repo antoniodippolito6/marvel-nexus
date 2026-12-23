@@ -30,17 +30,38 @@ service cloud.firestore {
     }
 
     // Protezione da scritture accidentali che svuoterebbero la mappa.
+    // format 2 (dalla 2.12.0): i personaggi stanno in marvel_maps/{mapId}/parts. Le versioni vecchie dell'app,
+    // che scrivono tutto in un documento, vengono rifiutate finché non si aggiornano.
     function isValidMap() {
       let d = request.resource.data;
-      return d.keys().hasAll(['nodes', 'edges', 'characters'])
-        && d.nodes is list && d.edges is list && d.characters is list
-        && d.nodes.size() > 0;
+      return d.keys().hasAll(['format', 'rev', 'nodes', 'edges', 'order'])
+        && d.format == 2 && !('characters' in d)
+        && d.nodes is list && d.edges is list && d.order is list
+        && d.nodes.size() > 0 && d.order.size() > 0;
+    }
+
+    function isValidPart() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['rev', 'characters']) && d.rev is string && d.characters is list;
     }
 
     // Catalogo comune.
     match /marvel_maps/{mapId} {
       allow read: if isMember();
       allow create, update: if isOwner() && isValidMap();
+      allow delete: if false;
+
+      match /parts/{partId} {
+        allow read: if isMember();
+        allow create, update: if isOwner() && isValidPart();
+        allow delete: if false;
+      }
+    }
+
+    // Copie di sicurezza online: le vede e le scrive solo il proprietario.
+    match /marvel_backups/{backupId} {
+      allow read: if isOwner();
+      allow create, update: if isOwner();
       allow delete: if false;
     }
 

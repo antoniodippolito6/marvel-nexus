@@ -39,7 +39,7 @@ _backup_originale/     versione precedente al refactoring (dicembre 2026)
 - **Backup automatici locali**: ultimi 5 stati nel browser del dispositivo (uno ogni 10 min, sempre prima di eliminazioni/import/integrazioni).
 - **Importa backup**: sostituisce i dati cloud (prima scarica in automatico una copia dei dati attuali).
 - **Integra catalogo**: aggiunge solo ciò che manca da `js/catalog.js` (sostituisce i vecchi tasti "Ripristina catalogo" — distruttivo — e "Collega mancanti").
-- Limite Firestore: 1 MB per documento (oggi circa 0,25 MB).
+- Limite Firestore: 1 MB per documento. Dalla 2.13.0 i personaggi sono divisi in 8 parti (`js/storage.js`): ogni documento pesa meno di 0,2 MB.
 
 ## 5. Dettagli tecnici
 - vis-network fissato alla versione 10.1.7, Firebase SDK 11.0.2 (import in `js/firebase.js`).

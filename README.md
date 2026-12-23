@@ -62,6 +62,7 @@ how titles connect, in which order the story actually happens and what I still h
 - **Vanilla JavaScript** (ES modules), HTML and CSS — no framework and no build step.
 - **Firebase**: Authentication (Google sign-in), Cloud Firestore with offline persistence, Hosting.
 - **Firestore Security Rules** for owner / invited-friend / per-user access.
+- Catalogue split across several documents and written atomically, with automatic compressed online backups.
 - **vis-network** for the connections map.
 - **Service worker** with a network-first strategy and versioned caches for automatic updates.
 - **TMDB API** for posters and photos.

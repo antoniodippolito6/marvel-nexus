@@ -9,6 +9,7 @@ import {
   setDoc,
   getDoc,
   onSnapshot,
+  writeBatch,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import {
@@ -58,7 +59,7 @@ export const userDocRef = (uid) => doc(db, "marvel_users", uid);
 // Si trova in Firebase console → Authentication → Users → User UID.
 export const OWNER_UID = "Zv49aIeMHGO0ZEioQ8tYGQhVJcs2";
 
-export { setDoc, getDoc, onSnapshot, serverTimestamp, onAuthStateChanged };
+export { doc, setDoc, getDoc, onSnapshot, writeBatch, serverTimestamp, onAuthStateChanged };
 
 const POPUP_FALLBACK_CODES = new Set([
   "auth/popup-blocked",

@@ -9,6 +9,26 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 2.14.0 — 23/12/2026
+- Doppioni uniti: stesso personaggio e stesso universo = una sola scheda, con foto, opere, storia e interpreti riuniti (18 schede, quasi tutte X-Men della Fox). Vale anche per le schede create a mano.
+- Le versioni di universi diversi si raggruppano da sole in base al nome, come linguette della stessa scheda.
+- Identità: gli Uomini Ragno degli altri mondi (Noir, India, 2099, Punk, Ham, Scarlet Spider) sono versioni di Spider-Man.
+- Ricerca: ogni personaggio compare una volta sola. Le linguette vanno a capo.
+
+## 2.13.0 — 23/12/2026
+- Trame e biografie ricontrollate: 10 trame riscritte sulle fonti (Doomsday, Brand New Day, VisionQuest, Wonder Man…), una trentina corrette, stagioni 2 di X-Men '97 e Daredevil: Born Again aggiunte.
+- Tutti i 632 personaggi hanno storia, poteri e relazioni; ampliate anche le biografie di una riga. Jeri Blood e Rachel Rozman hanno ora il nome giusto.
+- Your Friendly Neighborhood Spider-Man: universo Terra-86445 (numero non ufficiale, da Marvel Database).
+- I personaggi sono salvati in 8 documenti separati: il limite di 1 MB non è più un problema.
+- Copie di sicurezza online: una al giorno, ultime 10, ripristinabili da ogni dispositivo (⚙ Dati).
+- Sostituisce la 2.12.0, mai pubblicata.
+
+## 2.12.0 — 23/12/2026
+- Trame complete e approfondite per tutte le 97 opere, senza date d'uscita (Avengers: Doomsday compreso).
+- Biografie per i 306 personaggi che non l'avevano; Doctor Doom aggiornato dopo Doomsday (universo Terra-828).
+- Le descrizioni modificate a mano non vengono toccate.
+- aggiunte.js: nuovo campo nodeTexts (come characterUpdates, ma per le opere).
+
 ## 2.11.0 — 16/12/2026
 - 69 personaggi secondari aggiunti nelle opere che ne avevano meno (Morbius, Venom, Kraven, The Wolverine, Logan, X-Men Origins, X-Men: First Class, X-Men, Doctor Strange, Black Widow, Agent Carter, Spider-Man di Raimi e Amazing Spider-Man, Deadpool, Ant-Man, Ms. Marvel, Captain America, Quantumania, Fantastic Four, She-Hulk, Jessica Jones, The Punisher, Luke Cage, Iron Fist, Inhumans, WandaVision, Iron Man 3, Guardians Vol. 2, Far From Home e altre).
 - Flash Thompson e Curt Connors dei film di Raimi collegati come versioni a quelli già presenti.

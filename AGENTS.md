@@ -53,6 +53,11 @@ public/
 ```
 
 ## 4. Dati
+Salvataggio (dalla 2.13.0, tutto in `public/js/storage.js`): il documento principale NON contiene `characters`.
+I personaggi stanno in `marvel_maps/antonio_main/parts/p0…p7` (`{ rev, characters }`), l'ordine in `order` del principale.
+Principale e parti si scrivono sempre insieme con `writeCatalog()` e hanno lo stesso `rev`: non scriverli mai separatamente.
+Copie online: `marvel_backups/index` + `s0…s9` (JSON compresso gzip in base64), solo per il proprietario.
+
 Firestore (un database, tre tipi di documento):
 - `marvel_maps/antonio_main` — **catalogo comune**: `{ nodes, edges, characters, events, settings, appliedAdditions,
   schemaVersion, updatedAt, updatedBy }`. Lo scrive solo il proprietario; gli amici lo leggono.
@@ -146,3 +151,7 @@ Non mettere nel repository chiavi, password o backup dei dati (vedi .gitignore).
   (cast → personaggi, collegamenti suggeriti) e lista "In arrivo" delle prossime uscite Marvel.
 
 - In aggiunte.js, `characterUpdates: { id: { campo: [vecchio, nuovo] } }` corregge un campo di un personaggio esistente solo se vale ancora il valore vecchio (o è vuoto).
+
+- `nodeTexts` fa lo stesso per le opere. Il valore vecchio può essere un'impronta (`textHash()` in data.js) o una lista di impronte.
+- Regola di Antonio sulle versioni: due versioni separate solo se appartengono a universi canonici diversi (niente schede doppie per un semplice cambio di attore).
+- Doppioni: `js/duplicates.js`. `MERGED` = schede fuse (id assorbito -> id rimasto); `sameNameGroups` raggruppa le versioni per nome; `KEEP_APART` = eccezioni. Nelle nuove aggiunte non usare gli id assorbiti.

@@ -437,3 +437,4 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .photo-preview img { width: 72px; height: 90px; object-fit: cover; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-2); }
 .variant-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 body.readonly [data-action="new-variant"] { display: none !important; }
+.variant-tabs { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; }
