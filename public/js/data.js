@@ -5,7 +5,7 @@ import { REVISION_V5 } from "./revision_v5.js";
 import { PROFILES, VARIANT_GROUPS } from "./profiles.js";
 import { CHRONO, EVENTS } from "./timeline.js";
 import { ADDITIONS } from "./aggiunte.js";
-import { sameNameGroups, personKey, MERGED, mergeDuplicates, hasKnownDuplicates } from "./duplicates.js";
+import { sameNameGroups, personKey, MERGED, mergeDuplicates, hasKnownDuplicates, splitWrongMerges, universeKey } from "./duplicates.js";
 import { TITLES_EN, NAMES_EN, SPLITS, SPLIT_GROUPS, englishText } from "./english.js";
 
 /* ---------------- Gruppi, fasi e colori ---------------- */
@@ -226,7 +226,8 @@ export function plainState(s) {
     settings: s.settings && typeof s.settings === "object" ? s.settings : {},
     appliedAdditions: Array.isArray(s.appliedAdditions) ? s.appliedAdditions : [],
     mantles: Array.isArray(s.mantles) ? s.mantles : [],
-    deletedCharacters: Array.isArray(s.deletedCharacters) ? s.deletedCharacters : []
+    deletedCharacters: Array.isArray(s.deletedCharacters) ? s.deletedCharacters : [],
+    collections: Array.isArray(s.collections) ? s.collections : null // null = non ancora create
   };
 }
 
@@ -540,7 +541,8 @@ export function validateImported(obj) {
     settings: obj.settings && typeof obj.settings === "object" ? obj.settings : {},
     appliedAdditions: Array.isArray(obj.appliedAdditions) ? obj.appliedAdditions : [],
     mantles: Array.isArray(obj.mantles) ? obj.mantles.filter((m) => m && m.id) : [],
-    deletedCharacters: Array.isArray(obj.deletedCharacters) ? obj.deletedCharacters : []
+    deletedCharacters: Array.isArray(obj.deletedCharacters) ? obj.deletedCharacters : [],
+    collections: Array.isArray(obj.collections) ? obj.collections.filter((k) => k && k.id && k.name && Array.isArray(k.members)) : null
   };
 }
 
@@ -618,6 +620,15 @@ export function applyAdditions(state, list = ADDITIONS) {
       const c = charById.get(cid);
       if (!c) { missing.push(`${add.id}: personaggio "${cid}" (characterUpdates)`); continue; }
       for (const [k, [from, to]] of Object.entries(fields)) if (sameAsOld(c[k], from) || empty(c[k])) c[k] = to;
+    }
+    // powerUpdates: { id: [poteri di prima, poteri nuovi] } — solo se l'elenco non è stato cambiato a mano.
+    for (const [cid, [from, to]] of Object.entries(add.powerUpdates || {})) {
+      const c = charById.get(cid);
+      if (c && (empty(c.powers) || JSON.stringify(c.powers) === JSON.stringify(from))) c.powers = [...to];
+    }
+    // collections: { idRaccolta: [idPersonaggio] } — aggiunge personaggi nuovi a raccolte esistenti.
+    if (Array.isArray(next.collections)) for (const [kid, ids] of Object.entries(add.collections || {})) {
+      next.collections = next.collections.map((k) => (k.id === kid ? { ...k, members: [...new Set([...k.members, ...ids.filter((x) => charById.has(x))])] } : k));
     }
     for (const [cid, works] of Object.entries(add.characterWorks || {})) {
       const c = charById.get(cid);
@@ -701,12 +712,52 @@ export const mantleSlug = (name) => normalize(String(name || "").replace(/\s*\([
 /** Vecchi indirizzi di identità confluite in un'altra: "spider-man-noir" -> "spider-man". */
 export const MANTLE_ALIAS = Object.fromEntries(Object.entries(MANTLE_RENAME).filter(([, to]) => to)
   .map(([from, to]) => [mantleSlug(from), mantleSlug(to)]).filter(([from, to]) => from !== to));
+/** Personaggi del catalogo con le aggiunte: id -> scheda originale. */
+let fullCatalog = null;
+const catalogById = () => fullCatalog || (fullCatalog = new Map(applyAdditions({ ...plainState(cloneState(INITIAL_DATA)), appliedAdditions: [] }).next.characters.map((c) => [c.id, c])));
+const mergeOptions = () => ({ slugAlias: MANTLE_ALIAS, isCatalog: (id) => catalogById().has(id) });
+
+/**
+ * Universi: "Earth-" diventa "Terra-"; se due versioni dello stesso personaggio hanno lo stesso universo
+ * ma nel catalogo sono di mondi diversi, torna quello del catalogo (es. i tre Peter Parker tutti su Earth-616).
+ */
+export function fixUniverses(state) {
+  const catalog = catalogById();
+  const groups = variantGroups(state.characters);
+  const byId = new Map(state.characters.map((c) => [c.id, c]));
+  const characters = state.characters.map((c) => {
+    let universe = normalizeUniverse(c.universe);
+    const own = catalog.get(c.id);
+    if (own && universeKey(universe) !== universeKey(own.universe)) {
+      const clash = (groups.get(c.id) || []).some((id) => id !== c.id && catalog.has(id)
+        && universeKey(byId.get(id).universe) === universeKey(universe) && universeKey(catalog.get(id).universe) !== universeKey(own.universe));
+      if (clash) universe = own.universe;
+    }
+    return universe === (c.universe || "") ? c : { ...c, universe };
+  });
+  return { ...state, characters };
+}
+
+// Segno lasciato nei dati quando le unioni sbagliate della 2.14.0 sono state controllate.
+const SPLIT_FIX = "fix-2026-12-unioni";
+const markFixed = (state) => ({ ...state, appliedAdditions: [...new Set([...(state.appliedAdditions || []), SPLIT_FIX])] });
+export const needsSplitFix = (state) => !(state.appliedAdditions || []).includes(SPLIT_FIX);
+
 /** Unisce i doppioni: quelli noti sempre, quelli creati a mano solo passando allo schema 11. */
 export function unifyDuplicates(state, version) {
   const all = version < 11;
   if (!all && !hasKnownDuplicates(state)) return { next: state, merged: [] };
-  return mergeDuplicates(state, { all, slugAlias: MANTLE_ALIAS });
+  const r = mergeDuplicates(all ? fixUniverses(state) : state, { ...mergeOptions(), all });
+  return all ? { ...r, next: markFixed(r.next) } : r;
 }
+
+/** Ripara i dati passati dalla 2.14.0 usando una copia fatta prima. checked = la copia era utilizzabile. */
+export function repairSplit(state, copy) {
+  const before = applyAdditions(plainState(copy)).next;
+  const r = splitWrongMerges(state, before, mergeOptions());
+  return { restored: r.restored, next: r.next };
+}
+export const finishSplitFix = (state) => markFixed(fixUniverses(state));
 
 /** Nomi delle identità di un personaggio (vuoto se è solo una persona o solo un'identità). */
 export function mantleNamesOf(c) {
@@ -740,6 +791,49 @@ export function buildMantles(characters) {
   for (const [n, count] of used) { const m = bySlug.get(mantleSlug(n)); if (m && count > (used.get(m.name) || 0)) m.name = n; }
   return { bySlug, byChar };
 }
+
+/* ---------------- Eroe e persona ---------------- */
+// Il cui nome principale è già quello da eroe: la persona è il vero nome.
+const HERO_MAIN = { c_supreme_strange: "Stephen Strange", c_sinister_strange: "Stephen Strange" };
+/** Identità di un personaggio, nell'ordine in cui si mostrano: [{ slug, name }]. Vuoto se ha un solo volto. */
+export function heroFaces(c) {
+  if (!c || MANTLE_SKIP.has(c.id)) return [];
+  if (HERO_MAIN[c.id]) return [{ slug: "doctor-strange", name: c.name }];
+  const faces = [];
+  const add = (slug, name) => { if (slug && !faces.some((f) => f.slug === slug)) faces.push({ slug, name }); };
+  for (const own of String(c.name || "").split(" / ").slice(1).map((x) => x.trim()).filter(Boolean)) {
+    const shared = own in MANTLE_RENAME ? MANTLE_RENAME[own] : own;
+    if (shared) add(mantleSlug(shared), own);
+  }
+  for (const [name, ids] of Object.entries(MANTLE_EXTRA)) if (ids.includes(c.id)) add(mantleSlug(name), name);
+  return faces;
+}
+export const personName = (c) => HERO_MAIN[c.id] || String(c.name || "").split(" / ")[0].trim();
+
+/* ---------------- Raccolte ---------------- */
+const COLLECTION_NAMES = { "wade-wilson": "Deadpool", "loki-laufeyson": "Loki", "kang-the-conqueror": "Kang", "vision": "Vision (Visione)",
+  "marie-d-ancanto": "Rogue", "michelle-mj-jones-watson": "MJ" };
+/** Raccolte di partenza: chi porta la stessa identità e lo stesso personaggio in altri mondi. Poi le cambia Antonio. */
+export function buildCollections(characters) {
+  const byId = new Map(characters.map((c) => [c.id, c]));
+  const list = [];
+  const push = (id, name, members) => {
+    if (members.length < 2 || list.some((k) => members.every((m) => k.members.includes(m)))) return;
+    let unique = id; while (list.some((k) => k.id === unique)) unique += "-2";
+    list.push({ id: unique, name, members });
+  };
+  for (const m of buildMantles(characters).bySlug.values()) push(m.id, m.name, m.wearers);
+  const seen = new Set();
+  for (const g of variantGroups(characters).values()) {
+    if (seen.has(g[0])) continue;
+    seen.add(g[0]);
+    const name = personName(byId.get(g[0])), slug = mantleSlug(name);
+    push(slug, COLLECTION_NAMES[slug] || name, [...g]);
+  }
+  return list.sort((a, b) => compareIt(a.name, b.name));
+}
+/** Fissa le raccolte nei dati la prima volta; dopo non le tocca più. */
+export const withCollections = (state) => (state.collections || needsSplitFix(state) ? state : { ...state, collections: buildCollections(state.characters) });
 
 /* ---------------- Migrazione 8: universo Sony = Terra-688 e piccole correzioni ---------------- */
 // Cambia solo i valori ancora uguali a quelli scritti dall'app (le modifiche a mano restano).

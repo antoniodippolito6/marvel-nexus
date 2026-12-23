@@ -6,7 +6,7 @@ import { SPLITS } from "./english.js";
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 /** Nome della persona senza identità, precisazioni tra parentesi e soprannomi tra virgolette. */
 export const personKey = (name) => norm(String(name || "").split(" / ")[0].replace(/\([^)]*\)/g, "").replace(/["“”][^"“”]*["“”]/g, "")).replace(/\s+/g, " ").trim();
-const universeKey = (u) => norm(u).replace(/^(earth|terra)[\s-]*/, "").replace(/^199999$/, "616").replace(/\s+/g, " ").trim();
+export const universeKey = (u) => norm(u).replace(/^(earth|terra)[\s-]*/, "").replace(/^199999$/, "616").replace(/\s+/g, " ").trim();
 
 /** Schede da fondere: id assorbito -> id che resta. */
 export const MERGED = {
@@ -75,14 +75,18 @@ const mergeExtras = (a, b) => ({ ...b, ...Object.fromEntries(Object.entries(a).f
   photos: union([a.photo, ...(a.photos || [])].filter(Boolean), [b.photo, ...(b.photos || [])].filter(Boolean)).slice(1),
   photo: a.photo || b.photo || "" });
 
+const canJoin = (a, b, isCatalog) => !(isCatalog(a.id) && isCatalog(b.id)) && (!a.actor || !b.actor || norm(a.actor) === norm(b.actor));
+
 /** Serve una fusione delle schede note? (controllo veloce a ogni apertura) */
 export const hasKnownDuplicates = (state) => { const ids = new Set(state.characters.map((c) => c.id)); return Object.entries(MERGED).some(([from, to]) => ids.has(from) && ids.has(to)); };
 
 /**
  * Fonde i doppioni. Con all = true anche le schede con stesso nome e stesso universo create a mano.
+ * Due schede del catalogo (isCatalog) non si fondono mai per somiglianza, e nemmeno due schede con attori diversi:
+ * nei dati di Antonio più versioni avevano lo stesso universo scritto per sbaglio. legacy = regola della 2.14.0, serve solo a riparare.
  * slugAlias: vecchia identità -> nuova (es. "spider-man-noir" -> "spider-man").
  */
-export function mergeDuplicates(state, { all = false, slugAlias = {} } = {}) {
+export function mergeDuplicates(state, { all = false, slugAlias = {}, isCatalog = () => false, legacy = false } = {}) {
   const byId = new Map(state.characters.map((c) => [c.id, c]));
   const target = new Map();
   for (const [from, to] of Object.entries(MERGED)) if (byId.has(from) && byId.has(to)) target.set(from, to);
@@ -95,7 +99,7 @@ export function mergeDuplicates(state, { all = false, slugAlias = {} } = {}) {
       const key = `${personKey(c.name)}|${universeKey(c.universe)}`;
       const other = first.get(key);
       if (!other) first.set(key, c.id);
-      else if (!keptApart(other, c.id)) target.set(c.id, other);
+      else if (!keptApart(other, c.id) && (legacy || canJoin(byId.get(other), c, isCatalog))) target.set(c.id, other);
     }
   }
   const finalId = (id) => { let x = id; for (let i = 0; i < 5 && target.has(x); i++) x = target.get(x); return x; };
@@ -122,4 +126,58 @@ export function mergeDuplicates(state, { all = false, slugAlias = {} } = {}) {
     extras.set(id, { ...(extras.has(id) ? mergeExtras(extras.get(id), m) : m), id });
   }
   return { next: { ...state, characters, events, mantles: [...extras.values()] }, merged: [...target].map(([from]) => [from, finalId(from)]) };
+}
+
+/* ---------------- Riparazione delle schede fuse per errore dalla 2.14.0 ---------------- */
+const stable = (v) => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x) ?? "";
+const sameValue = (a, b) => (!filled(a) && !filled(b)) || stable(a) === stable(b);
+
+/** Valore giusto (ok) più le sole modifiche fatte a mano dopo l'unione (differenze tra bad e now). */
+function keepEdits(ok, bad, now) {
+  if (Array.isArray(now) && (Array.isArray(bad) || !filled(bad))) {
+    const wasBad = new Set((bad || []).map(stable)), isNow = new Set(now.map(stable));
+    return union((ok || []).filter((x) => !wasBad.has(stable(x)) || isNow.has(stable(x))), now.filter((x) => !wasBad.has(stable(x))), stable);
+  }
+  if (now && typeof now === "object") {
+    const out = { ...(ok || {}) };
+    for (const k of new Set([...Object.keys(now), ...Object.keys(bad || {})])) if (!sameValue(now[k], bad?.[k])) { if (k in now) out[k] = now[k]; else delete out[k]; }
+    return out;
+  }
+  return now;
+}
+
+/**
+ * before: dati com'erano prima dell'unione (dalla copia online, con le aggiunte già applicate).
+ * Rimette le schede fuse per errore. Ciò che è stato cambiato a mano dopo l'unione resta.
+ */
+export function splitWrongMerges(current, before, options) {
+  const wrong = mergeDuplicates(before, { ...options, all: true, legacy: true });
+  const right = mergeDuplicates(before, { ...options, all: true });
+  const good = new Set(right.merged.map(([from]) => from));
+  const have = new Set(current.characters.map((c) => c.id));
+  const gone = new Set(current.deletedCharacters || []);
+  const lost = wrong.merged.filter(([from, to]) => !good.has(from) && !have.has(from) && !gone.has(from) && have.has(to));
+  if (!lost.length) return { next: current, restored: [] };
+  const back = new Set(lost.map(([from]) => from)), bases = new Set(lost.map(([, to]) => to));
+  const R = new Map(right.next.characters.map((c) => [c.id, c])), W = new Map(wrong.next.characters.map((c) => [c.id, c]));
+  const characters = current.characters.map((c) => {
+    if (bases.has(c.id)) {
+      const ok = R.get(c.id), bad = W.get(c.id), out = { ...ok };
+      for (const k of new Set([...Object.keys(c), ...Object.keys(bad)])) if (!sameValue(c[k], bad[k])) out[k] = keepEdits(ok[k], bad[k], c[k]);
+      return out;
+    }
+    // Le relazioni che puntavano a una scheda assorbita tornano a puntare a quella giusta.
+    const ok = R.get(c.id), bad = W.get(c.id);
+    return ok && bad && !sameValue(ok.relations, bad.relations) && sameValue(c.relations, bad.relations) ? { ...c, relations: ok.relations } : c;
+  });
+  for (const id of back) characters.push(R.get(id));
+  const events = current.events.map((e) => {
+    const ok = right.next.events.find((x) => x.id === e.id), bad = wrong.next.events.find((x) => x.id === e.id);
+    return ok && bad && sameValue(e.characters, bad.characters) ? { ...e, characters: ok.characters } : e;
+  });
+  const touches = (m) => { const who = m.id.split("@")[1]; return back.has(who) || bases.has(who); };
+  const badExtras = new Map(wrong.next.mantles.map((m) => [m.id, m]));
+  const edited = new Map(current.mantles.filter((m) => touches(m) && !sameValue(m, badExtras.get(m.id))).map((m) => [m.id, m]));
+  const mantles = [...current.mantles.filter((m) => !touches(m)), ...right.next.mantles.filter((m) => touches(m) && !edited.has(m.id)), ...edited.values()];
+  return { next: { ...current, characters, events, mantles }, restored: [...back] };
 }

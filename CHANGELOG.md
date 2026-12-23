@@ -9,6 +9,23 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 3.0.0 — 23/12/2026
+- Una scheda per ogni personaggio: una persona in un universo. I tre Peter Parker sono tre schede, con la Terra sempre visibile.
+- Persona e identità nella stessa scheda, una alla volta: un selettore cambia foto, descrizione e poteri (Sam Wilson: Captain America, Falcon, Sam Wilson).
+- Elenco Personaggi diviso per universo, con filtro. Gli attori non compaiono più negli elenchi: restano nel riquadro dei dati.
+- Raccolte (Spider-Man, Captain America, Loki…): 61 già pronte, poi si creano, rinominano e modificano dall'app. Niente più unioni in base al nome.
+- Descrizione propria per 198 identità e poteri scritti per esteso per 300 personaggi (js/heroes.js).
+
+## 2.15.0 — 23/12/2026
+- Etichette delle versioni con il nome che le distingue (Spider-Man Noir, Star-Lord, Sylvie…) oltre a universo e interprete.
+- L'interprete compare su ogni personaggio e identità: elenchi, ricerca, relazioni e testata della scheda. Aggiunti i quattro che mancavano.
+- La separazione delle versioni unite per errore parte anche quando ci sono novità del catalogo da applicare.
+
+## 2.14.1 — 23/12/2026
+- Corretto: la 2.14.0 fondeva versioni di mondi diversi quando nei dati avevano lo stesso universo scritto per sbaglio (Tom Holland, Tobey Maguire e Andrew Garfield, tutti su Earth-616). All'apertura vengono separate di nuovo, recuperando foto e testi dalla copia online; le modifiche fatte nel frattempo restano.
+- Universi scritti sempre come "Terra-"; quelli sbagliati tornano al numero del catalogo.
+- Due schede del catalogo, o due schede con attori diversi, non si fondono più da sole.
+
 ## 2.14.0 — 23/12/2026
 - Doppioni uniti: stesso personaggio e stesso universo = una sola scheda, con foto, opere, storia e interpreti riuniti (18 schede, quasi tutte X-Men della Fox). Vale anche per le schede create a mano.
 - Le versioni di universi diversi si raggruppano da sole in base al nome, come linguette della stessa scheda.

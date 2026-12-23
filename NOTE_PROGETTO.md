@@ -106,7 +106,7 @@ _backup_originale/     versione precedente al refactoring (dicembre 2026)
 - Migrazione 7 (`computeVariantsV7` in data.js): universi uniformati (Terra-…) e nomi delle varianti senza parentesi,
   solo se ancora uguali al catalogo originale.
 - Gruppi di varianti: `VARIANT_GROUPS` (profiles.js) + `EXTRA_VARIANT_GROUPS` (data.js) + campo `variants` dei personaggi;
-  `variantGroups()` li unisce. Elenco = una voce per gruppo; scheda = linguette per universo.
+  `variantGroups()` li unisce. Dalla 3.0.0 servono solo per creare le raccolte di partenza (vedi AGENTS.md §4).
 - Personaggi: campo `photos` (altre foto) oltre a `photo`.
 - Mappa (graph.js): linee senza etichette; `select(id)` evidenzia opera e collegamenti, `#mapCard` mostra la scheda.
 - Blocco `2026-12-personaggi-mancanti` in aggiunte.js: 193 personaggi.

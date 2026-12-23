@@ -50,6 +50,7 @@ public/
   js/timeline.js         CHRONO (ordine della storia) ed EVENTS (eventi chiave) di partenza
   js/revision_v3.js, revision_v5.js   dati di migrazioni passate: NON modificare
   js/aggiunte.js         ← QUI le novità al catalogo
+  js/heroes.js           descrizioni delle identità (HEROES) e poteri completi (POWERS)
 ```
 
 ## 4. Dati
@@ -82,18 +83,16 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
     (Raimi), `Terra-120703` (The Amazing Spider-Man), `Terra-1610`, `Terra-828` (Fantastici Quattro), `Terra-688` (film Sony: Venom, Morbius, Kraven, Madame Web), `Universo animato`…
   - Le foto sono quelle dell'attore (TMDB): `photo` è la principale, `photos: [url…]` le altre della galleria;
     `photoManual: true` = scelta a mano, non va mai sostituita.
-  - **Varianti**: lo stesso personaggio in universi diversi = schede separate unite in un gruppo. I gruppi sono in
-    `VARIANT_GROUPS` (profiles.js) ed `EXTRA_VARIANT_GROUPS` (data.js); il primo id è la versione mostrata nell'elenco.
-    Un personaggio nuovo si aggiunge a un gruppo con il campo `variants: ["c_id_di_una_variante"]`.
-    Il nome di una variante NON contiene precisazioni tra parentesi ("(Raimi)", "(Earth-838)"): la distingue l'universo.
-    Uno stesso personaggio interpretato da attori diversi in età diverse (X-Men Fox: Hoult/Grammer, McAvoy/Stewart…) ha una
-    scheda per attore, unite nello stesso gruppo (vedi `SPLITS` in english.js).
-  - **Identità** (Spider-Man, Iron Man…): derivano dalla parte del nome dopo « / » ("Peter Parker / Spider-Man").
-    Nell'elenco persona e identità sono voci separate (`#/personaggio/<id>` e `#/identita/<slug>`).
-    Eccezioni e unioni (Hawkeye = Occhio di Falco, Sam Wilson anche Falcon, Hank Pym anche Ant-Man…) sono in
-    `MANTLE_SKIP`, `MANTLE_RENAME`, `MANTLE_EXTRA` in data.js. Foto e descrizione di un'identità stanno nel catalogo
-    in `mantles: [{ id: "slug@idPersonaggio" (una versione) oppure "slug" (tutte), photo, photos, summary }]`.
-    Ogni identità ha una scheda per versione: `#/identita/<slug>/<idPersonaggio>`.
+  - **Un personaggio = una persona in un universo** (dalla 3.0.0). I tre Peter Parker sono tre schede. L'universo è sempre visibile e
+    l'elenco è diviso per universo; il nome NON contiene precisazioni tra parentesi ("(Raimi)"). Non unire mai schede in base al nome.
+    Attori diversi dello stesso personaggio nella stessa Terra (X-Men Fox) = una scheda sola. Gli attori non si mostrano negli elenchi.
+  - **Identità** (Spider-Man, Iron Man…): la parte del nome dopo « / » ("Peter Parker / Spider-Man"), più `MANTLE_EXTRA` in data.js
+    (Sam Wilson anche Falcon…). `heroFaces(c)` dà l'elenco. Nella scheda si alternano con la persona: `#/personaggio/<id>/<slug>`.
+    Foto e testi scritti da Antonio stanno in `mantles: [{ id: "slug@idPersonaggio", photo, photos, summary, bio }]`;
+    se il testo manca vale quello di `HEROES` in `js/heroes.js`. Un personaggio nuovo con identità va aggiunto anche lì.
+  - **Raccolte**: `collections: [{ id, name, members: [idPersonaggio] }]` nel documento principale. Le crea `buildCollections` una sola volta,
+    poi le decide Antonio. Per inserire personaggi nuovi in una raccolta esistente: `collections: { "spider-man": ["c_id"] }` nel blocco di aggiunte.
+  - `VARIANT_GROUPS` ed `EXTRA_VARIANT_GROUPS` servono solo alle vecchie migrazioni e alle raccolte di partenza.
 - **Evento**: `{ id: "ev_...", name, when, order, summary, consequences, works: [...], characters: [...] }`
   - `order` < 300 = MCU in ordine cronologico; ≥ 300 = altri universi.
 
