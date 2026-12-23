@@ -259,10 +259,24 @@ function heroData(c, slug) {
   const shared = firstWearer(slug)?.id === c.id ? mantleExtra(slug) : {};
   return {
     photo: own.photo || shared.photo || "", photos: own.photos?.length ? own.photos : shared.photos || [],
+    focus: own.photo || own.photos?.length ? own.focus : shared.focus,
     summary: own.summary || shared.summary || HEROES[c.id]?.[slug]?.text || "", bio: own.bio || shared.bio || ""
   };
 }
-const heroPhotoOf = (c) => { for (const f of heroFaces(c)) { const p = photosOf(heroData(c, f.slug))[0]; if (p) return p; } return ""; };
+/** Foto tonda dell'elenco: quella dell'identità, altrimenti quella della persona, con il suo ritaglio. */
+function listPhoto(c) {
+  for (const f of heroFaces(c)) { const h = heroData(c, f.slug), url = photosOf(h)[0]; if (url) return { url, focus: h.focus }; }
+  const url = photosOf(c)[0];
+  return url ? { url, focus: c.focus } : null;
+}
+/* Ritaglio della foto tonda: x e y sono il punto della foto portato al centro (in %), zoom l'ingrandimento. */
+const FOCUS = { x: 50, y: 50, zoom: 1 };
+const cleanFocus = (f) => {
+  const n = (v, d, min, max) => Math.round(Math.min(max, Math.max(min, Number.isFinite(Number(v ?? d)) ? Number(v ?? d) : d)) * 100) / 100;
+  return { x: n(f?.x, 50, 0, 100), y: n(f?.y, 50, 0, 100), zoom: n(f?.zoom, 1, 1, 4) };
+};
+const focusStyle = (f) => { const { x, y, zoom } = cleanFocus(f); return `object-position:${x}% ${y}%;transform-origin:${x}% ${y}%;transform:scale(${zoom})`; };
+const roundPhoto = (p) => `<span class="avatar"><img src="${esc(p.url)}" alt="" loading="lazy" style="${focusStyle(p.focus)}"></span>`;
 const heroNames = (c) => heroFaces(c).map((f) => f.name).join(" · ");
 
 /** Universo per l'elenco: "Terra-616 / Vormir" e "Terra-10005 (futuro)" stanno con il loro numero; il resto è fuori dalle Terre. */
@@ -312,10 +326,10 @@ const charOrder = (c) => `${personName(c)} ${universeNumber(c) === 616 ? "0" : S
 const byName = (a, b) => compareIt(charOrder(a), charOrder(b));
 function collectionCard(k) {
   const list = membersOf(k);
-  const photo = list.map((c) => heroPhotoOf(c) || photosOf(c)[0]).find(Boolean);
+  const photo = list.map(listPhoto).find(Boolean);
   return `
     <a class="char-card mantle-card" href="#/raccolta/${esc(k.id)}">
-      ${photo ? `<img class="avatar" src="${esc(photo)}" alt="" loading="lazy">` : `<span class="avatar avatar-mono avatar-mantle">${esc(initials(k.name))}</span>`}
+      ${photo ? roundPhoto(photo) : `<span class="avatar avatar-mono avatar-mantle">${esc(initials(k.name))}</span>`}
       <span class="char-card-text">
         <span class="char-card-name">${esc(k.name)}</span>
         <span class="char-card-sub">${list.length} personaggi</span>
@@ -342,9 +356,10 @@ function initials(name) {
   const words = String(name || "").split(/[\s/]+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
   return (words.slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
 }
-function avatar(c, cls = "avatar") {
-  if (isHttpUrl(c.photo)) return `<img class="${cls}" src="${esc(c.photo.trim())}" alt="" loading="lazy">`;
-  return `<span class="${cls} avatar-mono" style="--tint:${branchStyle(c.branch).color}">${esc(initials(splitName(c).main))}</span>`;
+function avatar(c) {
+  const p = listPhoto(c);
+  if (p) return roundPhoto(p);
+  return `<span class="avatar avatar-mono" style="--tint:${branchStyle(c.branch).color}">${esc(initials(splitName(c).main))}</span>`;
 }
 function seenToggle(id, small = true) {
   const seen = isSeen(id);
@@ -367,10 +382,10 @@ function workCard(w) {
 }
 /** Schedina: persona, identità e universo. note = riga in più (es. il ruolo in un film). */
 function charCard(c, note = "") {
-  const hero = heroPhotoOf(c), names = heroNames(c);
+  const names = heroNames(c);
   return `
     <a class="char-card" href="#/personaggio/${esc(c.id)}">
-      ${avatar(hero ? { ...c, photo: hero } : c)}
+      ${avatar(c)}
       <span class="char-card-text">
         <span class="char-card-name">${esc(personName(c))}</span>
         ${names ? `<span class="char-card-hero">${esc(names)}</span>` : ""}
@@ -1321,6 +1336,16 @@ function editChar(id, preWorks = [], preset = null, mantle = null) {
       ${mantle ? `<p class="muted small">Foto di ${esc(mantle.name)} (${esc(d.universe)}). Quelle di ${esc(personName(d))} si cambiano scegliendo Persona nella scheda.</p>` : ""}
       ${field("Foto principale (URL)", `<input id="cPhoto" type="url" value="${esc(pic.photo || "")}" placeholder="https://…">`)}
       <div class="photo-preview" id="cPhotoPreview">${photoPreview([pic.photo || ""])}</div>
+      <div class="crop" id="cCrop">
+        <div class="crop-round" id="cropRound" tabindex="0" role="group" aria-label="Foto tonda: trascina per centrarla, oppure usa le frecce della tastiera"><img id="cropImg" alt="" draggable="false"></div>
+        <div class="crop-tools">
+          <b>Foto tonda nell'elenco</b>
+          <span class="muted small">Trascina la foto nel cerchio per centrarla.</span>
+          <label class="crop-zoom"><span class="small">Zoom</span><input type="range" id="cropZoom" min="1" max="4" step="0.05"></label>
+          <button type="button" class="btn btn-ghost small" data-action="crop-reset">Rimetti al centro</button>
+        </div>
+      </div>
+      <p class="muted small" id="cCropEmpty">${mantle ? `Senza una foto di ${esc(mantle.name)}, nell'elenco si vede quella di ${esc(personName(d))}: per centrarla scegli Persona nella scheda e poi ✎.` : "Aggiungi una foto per scegliere come centrarla nell'elenco."}</p>
       ${field("Altre foto", `<textarea id="cPhotos" rows="4" placeholder="https://… (un link per riga)">${esc((pic.photos || []).join("\n"))}</textarea>`, "Un link per riga: nella scheda compaiono come galleria.")}
       <div class="photo-preview" id="cPhotosPreview">${photoPreview(pic.photos || [])}</div>`)}
     ${pane("e-desc", `
@@ -1359,7 +1384,51 @@ function editChar(id, preWorks = [], preset = null, mantle = null) {
     <button class="btn btn-primary" data-action="save-char" data-id="${esc(c?.id || "")}" ${mantle ? `data-mantle="${esc(mantle.key)}"` : ""}>Salva</button>`;
   const title = mantle ? `Modifica ${mantle.name} · ${d.universe || nm.main}` : c ? `Modifica ${nm.main}` : preset?.name ? `${splitName(preset).main} di un altro universo` : "Nuovo personaggio";
   openSheet(title, body, foot);
+  crop = cleanFocus(pic.focus);
+  drawCrop();
 }
+/* ---- Ritaglio della foto tonda ---- */
+let crop = { ...FOCUS };
+const cropUrl = () => photosOf({ photo: val("cPhoto"), photos: val("cPhotos").split(/\s+/) })[0] || "";
+function drawCrop() {
+  const img = $("cropImg"), url = cropUrl();
+  if (!img) return;
+  $("cCrop").hidden = !url;
+  $("cCropEmpty").hidden = Boolean(url);
+  if (!url) return;
+  if (img.getAttribute("src") !== url) img.src = url;
+  img.style.cssText = focusStyle(crop);
+  $("cropZoom").value = crop.zoom;
+}
+/** Sposta la foto di dx, dy pixel dentro il cerchio. */
+function moveCrop(dx, dy) {
+  const img = $("cropImg"), size = $("cropRound").clientWidth;
+  if (!img?.naturalWidth) return;
+  const cover = Math.max(size / img.naturalWidth, size / img.naturalHeight) * crop.zoom;
+  const spare = (side) => side * cover - size; // quanto la foto sporge dal cerchio
+  const step = (pos, d, extra) => (extra > 0.5 ? pos - (d / extra) * 100 : pos);
+  crop = cleanFocus({ x: step(crop.x, dx, spare(img.naturalWidth)), y: step(crop.y, dy, spare(img.naturalHeight)), zoom: crop.zoom });
+  drawCrop();
+}
+let cropDrag = null;
+document.addEventListener("pointerdown", (e) => {
+  const box = e.target.closest?.("#cropRound");
+  if (!box) return;
+  cropDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  box.setPointerCapture(e.pointerId);
+});
+document.addEventListener("pointermove", (e) => {
+  if (!cropDrag || e.pointerId !== cropDrag.id) return;
+  moveCrop(e.clientX - cropDrag.x, e.clientY - cropDrag.y);
+  cropDrag.x = e.clientX; cropDrag.y = e.clientY;
+});
+for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { cropDrag = null; });
+document.addEventListener("keydown", (e) => {
+  if (e.target.id !== "cropRound") return;
+  const by = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[e.key];
+  if (by) { e.preventDefault(); moveCrop(...by); }
+});
+
 function setEditorTab(key) {
   document.querySelectorAll(".editor-tabs .chip").forEach((b) => b.classList.toggle("is-active", b.dataset.pane === key));
   document.querySelectorAll(".editor-pane").forEach((p) => { p.hidden = p.dataset.pane !== key; });
@@ -1401,14 +1470,15 @@ function saveChar(id, mantleKey = null) {
     id: newId_,
     name, alias: val("cAlias"), realName: val("cReal"), actor: val("cActor"), universe: val("cUniverse"),
     status: val("cStatus"), branch: $("cBranch").value, affiliations: split(val("cAff")), photo: val("cPhoto"),
+    focus: cropUrl() && JSON.stringify(crop) !== JSON.stringify(FOCUS) ? crop : null,
     photos: [...new Set(val("cPhotos").split(/\s+/).filter(isHttpUrl))].filter((u) => u !== val("cPhoto")),
     summary: val("cSummary"), bio: val("cBio"), powers: val("cPowers").split("\n").map((x) => x.trim()).filter(Boolean), equipment, story, relations, works, roles
   };
   let mantles = state.mantles;
   if (mantleKey && id) {
     // Foto e descrizione vanno all'identità; quelle della persona non cambiano.
-    const extra = { id: mantleKey, photo: obj.photo, photos: obj.photos, summary: obj.summary, bio: obj.bio };
-    Object.assign(obj, { photo: prev.photo || "", photos: prev.photos || [], summary: prev.summary || "", bio: prev.bio || "" });
+    const extra = { id: mantleKey, photo: obj.photo, photos: obj.photos, focus: obj.focus, summary: obj.summary, bio: obj.bio };
+    Object.assign(obj, { photo: prev.photo || "", photos: prev.photos || [], focus: prev.focus || null, summary: prev.summary || "", bio: prev.bio || "" });
     // L'identità resta quella aperta (es. Captain America di John Walker, che nel nome ha solo U.S. Agent).
     // Cambia solo se è stata davvero rinominata nel campo "Identità".
     const edited = mantleKey.split("@")[0];
@@ -1842,6 +1912,7 @@ const ACTIONS = {
   "col-add": (el) => openCollectionAdd(el.dataset.id),
   "col-put": (el) => { setMember(el.dataset.id, el.dataset.char, true); $("colPicks").innerHTML = collectionPicks(el.dataset.id, $("colSearch").value); },
   "col-remove": (el) => { setMember(el.dataset.id, el.dataset.char, false); toast("Tolto dalla raccolta"); },
+  "crop-reset": () => { crop = { ...FOCUS }; drawCrop(); },
   "char-collections": (el) => openCharCollections(el.dataset.id),
   "map-select": (el) => focusNode(el.dataset.id),
   "photo-pick": (el) => { ui.photoPick[el.dataset.id] = el.dataset.url; render({ keepScroll: true }); },
@@ -1937,8 +2008,14 @@ document.addEventListener("input", (e) => {
   else if (t.id === "charSearch") { ui.charQuery = t.value; $("charGrid").innerHTML = charGridHtml(); scrollMemory.delete("personaggi//"); }
   else if (t.id === "globalSearch") { ui.searchQuery = t.value; debouncedSearch(); }
   else if (t.id === "cWorkFilter") filterWorkChecks();
-  else if (t.id === "cPhoto") $("cPhotoPreview").innerHTML = photoPreview([t.value.trim()]);
-  else if (t.id === "cPhotos") $("cPhotosPreview").innerHTML = photoPreview(t.value.split(/\s+/)); else if (t.id === "mapSearch") { ui.mapSearch = t.value; debouncedMap(); }
+  else if (t.id === "cPhoto" || t.id === "cPhotos") {
+    if (t.id === "cPhoto") $("cPhotoPreview").innerHTML = photoPreview([t.value.trim()]);
+    else $("cPhotosPreview").innerHTML = photoPreview(t.value.split(/\s+/));
+    if (cropUrl() !== $("cropImg").getAttribute("src")) crop = { ...FOCUS }; // foto nuova: si riparte dal centro
+    drawCrop();
+  }
+  else if (t.id === "cropZoom") { crop = cleanFocus({ ...crop, zoom: t.value }); drawCrop(); }
+  else if (t.id === "mapSearch") { ui.mapSearch = t.value; debouncedMap(); }
   else if (t.id === "colSearch") $("colPicks").innerHTML = collectionPicks(t.dataset.id, t.value);
   else if (t.id === "eventSearch") { ui.eventQuery = t.value; debouncedSearch(); }
   else if (t.id === "eWorkFilter" || t.id === "eCharFilter") {

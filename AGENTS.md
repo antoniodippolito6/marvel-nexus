@@ -89,6 +89,7 @@ Forme degli oggetti (vedi esempi reali in `catalog.js`, `profiles.js`, `timeline
   - **Identità** (Spider-Man, Iron Man…): la parte del nome dopo « / » ("Peter Parker / Spider-Man"), più `MANTLE_EXTRA` in data.js
     (Sam Wilson anche Falcon…). `heroFaces(c)` dà l'elenco. Nella scheda si alternano con la persona: `#/personaggio/<id>/<slug>`.
     Foto e testi scritti da Antonio stanno in `mantles: [{ id: "slug@idPersonaggio", photo, photos, summary, bio }]`;
+    `focus: { x, y, zoom }` (anche nel personaggio) è il ritaglio della foto tonda scelto da Antonio;
     se il testo manca vale quello di `HEROES` in `js/heroes.js`. Un personaggio nuovo con identità va aggiunto anche lì.
   - **Raccolte**: `collections: [{ id, name, members: [idPersonaggio] }]` nel documento principale. Le crea `buildCollections` una sola volta,
     poi le decide Antonio. Per inserire personaggi nuovi in una raccolta esistente: `collections: { "spider-man": ["c_id"] }` nel blocco di aggiunte.

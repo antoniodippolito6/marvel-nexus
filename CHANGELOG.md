@@ -9,6 +9,9 @@ La versione si cambia solo in `public/version.js`: il service worker la usa come
 quindi a ogni pubblicazione con un numero nuovo i telefoni scaricano automaticamente l'app aggiornata.
 (Lo schema dei dati su Firestore ha una numerazione separata: `schemaVersion` in `js/data.js`.)
 
+## 3.1.0 — 23/12/2026
+- Foto tonda dell'elenco centrabile a piacere: in ✎ → Foto si trascina nel cerchio e si regola lo zoom. Vale per ogni persona e ogni identità, ovunque compaia la foto tonda.
+
 ## 3.0.1 — 23/12/2026
 - Elenco Personaggi di nuovo unico, in ordine alfabetico; menu per universo accanto alla ricerca.
 - Corretti una volta sola i personaggi finiti per errore su Terra-616 (es. Miles Morales → Terra-1610, Gwen Stacy → Terra-65): l'editor scriveva "Terra-616" da solo quando l'universo mancava. Ora il campo resta vuoto.

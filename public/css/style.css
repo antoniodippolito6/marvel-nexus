@@ -151,7 +151,8 @@ p { margin: 0; }
 .char-card-text { min-width: 0; display: flex; flex-direction: column; }
 .char-card-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .char-card-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.avatar { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; object-fit: cover; background: #22222B; }
+.avatar { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; overflow: hidden; background: #22222B; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar-mono { --tint: #8B5CF6; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--text); background: color-mix(in srgb, var(--tint) 22%, #16161D); }
 
 .char-layout { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
@@ -452,3 +453,14 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 .variant-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 body.readonly [data-action="new-variant"] { display: none !important; }
 .variant-tabs { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; }
+
+/* Ritaglio della foto tonda (editor) */
+.crop { display: flex; align-items: center; gap: 18px; margin: 4px 0 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); }
+.crop-round { flex: 0 0 150px; width: 150px; height: 150px; border-radius: 50%; overflow: hidden; cursor: grab; touch-action: none; user-select: none; background: var(--surface-3); box-shadow: 0 0 0 2px var(--line-2); }
+.crop-round:active { cursor: grabbing; }
+.crop-round:focus-visible { border-radius: 50%; }
+.crop-round img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
+.crop-tools { flex: 1; min-width: 0; display: grid; gap: 8px; justify-items: start; }
+.crop-zoom { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; }
+.crop-zoom input { flex: 1; min-width: 0; padding: 0; accent-color: var(--accent); }
+@media (max-width: 420px) { .crop { gap: 14px; padding: 12px; } .crop-round { flex-basis: 120px; width: 120px; height: 120px; } }
